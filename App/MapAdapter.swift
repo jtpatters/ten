@@ -1,8 +1,8 @@
 import GameCore
 import MapRendering
 
-/// Builds the renderer's world inputs from what the viewer knows (M1 §11, §15): cities,
-/// territory, improvements, resources, roads, pillaged tiles and tribal villages from the viewer's `PlayerView` (own cities live,
+/// Builds the renderer's world inputs from what the viewer knows (M1 §11, §15): cities and
+/// their quarters, territory, improvements, resources, roads, pillaged tiles and tribal villages from the viewer's `PlayerView` (own cities live,
 /// foreign ones and tribal villages out of sight as last seen), or from the live state in
 /// diagnostic mode (fog off). Called after a state change, never per frame; the renderer ignores
 /// inputs that did not change.
@@ -11,7 +11,11 @@ enum MapAdapter {
     static func syncWorld(_ renderer: MapRenderer, state: GameState, viewer: PlayerID, diagnostic: Bool) {
         let view = state.view(for: viewer)
         if diagnostic {
-            renderer.setCities(state.cities.map { marker(for: $0, rules: state.rules) })
+            renderer.setCities(state.cities.map { marker(for: $0, era: state.styleEra(of: $0.owner), rules: state.rules) })
+            renderer.setQuarters(state.cities.flatMap { city in
+                quarterMarkers(city: city.id.rawValue, owner: city.owner, quarters: city.quarters ?? [], buildings: city.buildings,
+                               era: state.styleEra(of: city.owner), rules: state.rules)
+            })
             renderer.setTerritory((0..<state.map.tileCount).map { t in state.tileOwner(t).map { UInt8($0.rawValue + 1) } ?? 0 })
             renderer.setImprovements(state.map.tiles.map { $0.improvement?.rawValue ?? 0 })
             renderer.setResources(state.map.tiles.map { $0.resource?.rawValue ?? 0 })
@@ -19,6 +23,11 @@ enum MapAdapter {
             renderer.setPillaged(state.map.tiles.indices.filter { state.map.tiles[$0].isPillaged }.map { state.map.coord(at: $0) })
         } else {
             renderer.setCities(view.knownCities.map { marker(for: $0, rules: state.rules) })
+            // Quarters on explored tiles, as their city was last seen (own ones live).
+            renderer.setQuarters(view.knownCities.flatMap { city in
+                quarterMarkers(city: city.id.rawValue, owner: city.owner, quarters: city.quarters ?? [], buildings: city.buildings ?? [],
+                               era: city.era ?? 0, rules: state.rules)
+            })
             renderer.setTerritory(view.knownTerritory)
             renderer.setImprovements(view.knownImprovements)
             renderer.setResources(knownResources(view))
@@ -63,16 +72,27 @@ enum MapAdapter {
     static func marker(for city: CitySighting, rules: Ruleset) -> CityMarker {
         CityMarker(id: city.id.rawValue, hex: city.position, owner: city.owner, population: city.population, capital: city.capital,
                    walls: city.walls, hp: Float(city.hp) / Float(max(rules.constants.city.maxHP, 1)),
-                   wallHP: Float(city.wallHP) / Float(max(maxWallHP(rules), 1)))
+                   wallHP: Float(city.wallHP) / Float(max(maxWallHP(rules), 1)), buildings: Set(city.buildings ?? []), era: city.era ?? 0)
+    }
+
+    /// A city's quarters as the renderer draws them, each with the buildings raised in it
+    /// (those whose rules place them in its kind of quarter).
+    static func quarterMarkers(city: Int, owner: PlayerID, quarters: [CityQuarter], buildings: [BuildingID], era: Int,
+                               rules: Ruleset) -> [QuarterMarker] {
+        quarters.map { quarter in
+            QuarterMarker(hex: quarter.tile, city: city, owner: owner, kind: quarter.kind,
+                          buildings: Set(buildings.filter { rules.building($0)?.quarter == quarter.kind }), pillaged: quarter.isPillaged,
+                          era: era)
+        }
     }
 
     /// A live city (diagnostic mode).
-    static func marker(for city: City, rules: Ruleset) -> CityMarker {
+    static func marker(for city: City, era: Int, rules: Ruleset) -> CityMarker {
         let walls = city.buildings.contains { (rules.building($0)?.wallHP ?? 0) > 0 }
         return CityMarker(id: city.id.rawValue, hex: city.position, owner: city.owner, population: city.population,
                           capital: city.has(rules.palace.id), walls: walls,
                           hp: Float(city.hp) / Float(max(rules.constants.city.maxHP, 1)),
-                          wallHP: Float(city.wallHP) / Float(max(maxWallHP(rules), 1)))
+                          wallHP: Float(city.wallHP) / Float(max(maxWallHP(rules), 1)), buildings: Set(city.buildings), era: era)
     }
 
     static func maxWallHP(_ rules: Ruleset) -> Int {

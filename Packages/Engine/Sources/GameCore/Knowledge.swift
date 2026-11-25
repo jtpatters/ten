@@ -17,6 +17,25 @@ public struct CitySighting: Codable, Hashable, Sendable {
     public var hp: Int
     public var wallHP: Int
     public var turnSeen: Int
+    /// The buildings and quarters seen (left out while empty, so saves without them still
+    /// load): what the map draws of the city.
+    public var buildings: [BuildingID]?
+    public var quarters: [CityQuarter]?
+    /// The owner's era when seen (`GameState.styleEra(of:)`; left out while 0): the era the
+    /// map draws the city's houses in.
+    public var era: Int?
+}
+
+extension CitySighting {
+    /// `buildings` and `quarters` as `city` has them now (nil while empty), and its owner's
+    /// era (nil while 0).
+    mutating func see(_ city: City, era: Int) {
+        self.era = era == 0 ? nil : era
+        let built = city.buildings.sorted()
+        buildings = built.isEmpty ? nil : built
+        let quarters = city.quarters ?? []
+        self.quarters = quarters.isEmpty ? nil : quarters
+    }
 }
 
 /// A foreign military unit as a player last saw it.
@@ -210,14 +229,23 @@ extension GameState {
         let palace = rules.palace.id
         let wallBuildings = rules.buildings.filter { $0.wallHP > 0 }.map(\.id)
 
+        var eras: [PlayerID: Int] = [:]
+        func era(_ owner: PlayerID) -> Int {
+            if let known = eras[owner] { return known }
+            let era = styleEra(of: owner)
+            eras[owner] = era
+            return era
+        }
+
         for p in players.indices where players[p].isAlive {
             let me = PlayerID(p)
             for (c, city) in cities.enumerated() where players[p].visible[cityTiles[c]] {
                 if city.owner != me { meet(me, city.owner, &fx) }
-                let sighting = CitySighting(id: city.id, name: city.name, owner: city.owner, position: city.position,
+                var sighting = CitySighting(id: city.id, name: city.name, owner: city.owner, position: city.position,
                                             population: city.population,
                                             walls: wallBuildings.contains { city.has($0) }, capital: city.has(palace),
                                             hp: city.hp, wallHP: city.wallHP, turnSeen: turn)
+                sighting.see(city, era: era(city.owner))
                 players[p].memory.upsert(sighting)
             }
             // A remembered city whose tile is visible but holds no such city is gone.
@@ -252,8 +280,10 @@ extension GameState {
     mutating func remember(_ city: City, by player: PlayerID) {
         let palace = rules.palace.id
         let walls = rules.buildings.filter { $0.wallHP > 0 }.contains { city.has($0.id) }
-        players[player.rawValue].memory.upsert(CitySighting(
+        var sighting = CitySighting(
             id: city.id, name: city.name, owner: city.owner, position: city.position, population: city.population,
-            walls: walls, capital: city.has(palace), hp: city.hp, wallHP: city.wallHP, turnSeen: turn))
+            walls: walls, capital: city.has(palace), hp: city.hp, wallHP: city.wallHP, turnSeen: turn)
+        sighting.see(city, era: styleEra(of: city.owner))
+        players[player.rawValue].memory.upsert(sighting)
     }
 }

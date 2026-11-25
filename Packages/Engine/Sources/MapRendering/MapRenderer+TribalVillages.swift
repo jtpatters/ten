@@ -249,8 +249,10 @@ extension MapRenderer {
         return Float(best.tile) + min(back, 0.99)
     }
 
-    /// The tiles whose plants hide: every known tribal village's, and every fading ghost's.
+    /// The tiles whose plants hide: every known tribal village's and every fading ghost's, and
+    /// every known quarter's (`setQuarters`).
     func tribalVillageTiles() -> Set<Int> {
-        Set(inputs.tribalVillages.compactMap { state.map.index(of: $0.hex) } + animation.tribalVillageFades.map(\.tile))
+        Set(inputs.tribalVillages.compactMap { state.map.index(of: $0.hex) } + animation.tribalVillageFades.map(\.tile)
+            + inputs.quarters.compactMap { state.map.index(of: $0.hex) } + fortTiles())
     }
 }

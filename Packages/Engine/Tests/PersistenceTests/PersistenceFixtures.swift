@@ -199,7 +199,8 @@ enum PersistenceFixture {
         // Strategic stockpiles (M2 §3.1, an additive field).
         state.setStock(.iron, of: PlayerID(0), to: 12)
         state.setStock(.horses, of: PlayerID(0), to: 4)
-        state.players[1].knownTechs = ["mining"]
+        // Over half the Classical techs: player 1's cities are seen in the Classical era (an additive field).
+        state.players[1].knownTechs = ["construction", "ironWorking", "mathematics", "mining", "shipbuilding"]
         state.players[1].researching = TechID("masonry")
         state.players[0].citiesNamed = 2
         state.players[0].lastPhaseStart = 10

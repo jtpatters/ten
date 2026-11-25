@@ -30,8 +30,16 @@ public struct CityMarker: Hashable, Sendable {
     public var hp: Float
     /// Wall hit points as a fraction of full (wall HP / 100).
     public var wallHP: Float
+    /// The buildings it has (rules ids): the centre's own ones show in the settlement (a
+    /// monument, a granary, a water mill); a quarter's are drawn on its tile (`QuarterMarker`).
+    public var buildings: Set<BuildingID>
+    /// Its owner's era (an index into the rules' eras; `GameState.styleEra(of:)`): what its
+    /// houses, hall and capital are built of. Eras past the kit's last use its last.
+    public var era: Int
 
-    public init(id: Int, hex: HexCoord, owner: PlayerID, population: Int, capital: Bool, walls: Bool, hp: Float, wallHP: Float) {
+    public init(id: Int, hex: HexCoord, owner: PlayerID, population: Int, capital: Bool, walls: Bool, hp: Float, wallHP: Float,
+                buildings: Set<BuildingID> = [], era: Int = 0) {
+        self.era = era
         self.id = id
         self.hex = hex
         self.owner = owner
@@ -40,6 +48,32 @@ public struct CityMarker: Hashable, Sendable {
         self.walls = walls
         self.hp = hp
         self.wallHP = wallHP
+        self.buildings = buildings
+    }
+}
+
+/// A city's quarter (M2 §5.3) as the viewer knows it, on its own tile: its kind, the buildings
+/// raised in it (rules ids) and whether it lies pillaged.
+public struct QuarterMarker: Hashable, Sendable {
+    public var hex: HexCoord
+    /// Its city's id (`CityID.rawValue`).
+    public var city: Int
+    public var owner: PlayerID
+    public var kind: QuarterKind
+    public var buildings: Set<BuildingID>
+    public var pillaged: Bool
+    /// Its city's era (`CityMarker.era`), for the houses on its tile.
+    public var era: Int
+
+    public init(hex: HexCoord, city: Int, owner: PlayerID, kind: QuarterKind, buildings: Set<BuildingID> = [], pillaged: Bool = false,
+                era: Int = 0) {
+        self.era = era
+        self.hex = hex
+        self.city = city
+        self.owner = owner
+        self.kind = kind
+        self.buildings = buildings
+        self.pillaged = pillaged
     }
 }
 
@@ -117,6 +151,8 @@ struct MapInputs {
     var readyUnits: Set<UnitID> = []
     /// The tribal villages the viewer knows, one per tile, in tile order (`setTribalVillages`).
     var tribalVillages: [TribalVillageMarker] = []
+    /// The quarters the viewer knows, one per tile, in tile order (`setQuarters`).
+    var quarters: [QuarterMarker] = []
     /// Per tile: a road the viewer knows (`setRoads`).
     var roads: [Bool] = []
     /// Pillaged improvements the viewer sees, one per tile, in tile order (`setPillaged`).
@@ -148,13 +184,16 @@ extension MapRenderer {
     }
 
     /// Improvements as the viewer knows them: per tile the `Improvement` raw value, 0 for none.
-    /// Farms and pastures are painted on the ground, mines and herds stand as decorations, and
-    /// other decorations clear or thin out on improved tiles.
+    /// Farms and pastures are painted on the ground, mines and herds stand as decorations, a
+    /// Fort stands round its tile's units (`MapRenderer+Forts.swift`), and other decorations
+    /// clear or thin out on improved tiles.
     public func setImprovements(_ kinds: [UInt8]) {
         assert(kinds.isEmpty || kinds.count == state.map.tileCount, "improvements need one entry per tile")
         guard kinds != inputs.improvements else { return }
+        let forts = Set(fortTiles())
         inputs.improvements = kinds
         writeImprovementBits()
+        if Set(fortTiles()) != forts { writeTribalVillageBits() }   // the plants on a Fort's tile hide
         roadArt.version &+= 1   // roads go round mines and keep straight across farms
     }
 
@@ -230,6 +269,27 @@ extension MapRenderer {
         inputs.tribalVillages = markers
         writeTribalVillageBits()
         roadArt.version &+= 1   // roads go round a village's huts
+    }
+
+    /// The quarters the viewer knows (M2 §5.3), as the App builds them from the cities it
+    /// knows (own ones live, foreign ones as last seen), kept one per tile (the first given
+    /// wins), in tile order. Each on an explored tile is drawn from the settlement kit: its
+    /// yard and the buildings raised in it, on a little trodden ground (a harbor's pier and
+    /// lighthouse on the water), in the explored-fog look out of sight, with smoke while it
+    /// lies pillaged (`MapRenderer+Quarters.swift`). The plants standing on their tiles hide
+    /// (`TileBits.tribalVillage`, shared with tribal villages). A tap on one picks the ground.
+    public func setQuarters(_ quarters: [QuarterMarker]) {
+        var byTile: [Int: QuarterMarker] = [:]
+        for var quarter in quarters {
+            guard let hex = state.map.normalize(quarter.hex), let i = state.map.index(of: hex), byTile[i] == nil else { continue }
+            quarter.hex = hex
+            byTile[i] = quarter
+        }
+        let markers = byTile.keys.sorted().map { byTile[$0]! }
+        guard markers != inputs.quarters else { return }
+        inputs.quarters = markers
+        writeTribalVillageBits()
+        cityArt.version &+= 1
     }
 
     /// Tribal village markers as drawn: on the map, one per tile (the first given wins), in tile

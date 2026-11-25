@@ -64,13 +64,66 @@ enum CityFixture {
         let cities = zip(chosen, specs).enumerated().map { i, pair in
             let (hex, spec) = pair
             return CityMarker(id: 100 + i * 7, hex: hex, owner: PlayerID(spec.owner), population: spec.population, capital: spec.capital,
-                              walls: spec.walls, hp: spec.hp, wallHP: spec.walls ? spec.wallHP : 0)
+                              walls: spec.walls, hp: spec.hp, wallHP: spec.walls ? spec.wallHP : 0, era: 2)
         }
         // Garrisons: units stand on the plaza in front of the hall.
         for (site, type) in [(0, UnitType.warrior), (2, .spearman), (3, .archer), (6, .builder)] where garrisons {
             _ = state.addUnit(type, owner: PlayerID(specs[site].owner), at: chosen[site])
         }
         return (state, cities, middle)
+    }
+
+    /// Quarters of every kind round the capital with all their buildings, and every yard
+    /// alone round the walled town (its market pillaged): land kinds on land two tiles out
+    /// where they can, the harbor on the water.
+    static func quarters(_ state: GameState, _ cities: [CityMarker]) -> [QuarterMarker] {
+        let map = state.map
+        var used = Set(cities.map(\.hex)), quarters: [QuarterMarker] = []
+        func site(near c: CityMarker, water: Bool) -> HexCoord? {
+            for d in [2, 1, 3] {
+                for hex in map.coords(within: d, of: c.hex) where map.distance(hex, c.hex) == d && !used.contains(hex) {
+                    guard let t = map.tile(at: hex), t.terrain.isWater == water, t.elevation != .mountains,
+                          cities.allSatisfy({ map.distance($0.hex, hex) >= 2 || $0.id == c.id || water }),
+                          water || !used.contains(where: { map.distance($0, hex) < 2 && !cities.map(\.hex).contains($0) }) else { continue }
+                    used.insert(hex)
+                    return hex
+                }
+            }
+            return nil
+        }
+        let full: [(QuarterKind, Set<BuildingID>)] = [("campus", ["library", "university"]), ("market", ["market", "bank"]),
+                                                      ("theater", ["amphitheater", "museum"]), ("arena", ["arena"]),
+                                                      ("barracks", ["barracks", "stable"]), ("workshop", ["workshop"]), ("aqueduct", []),
+                                                      ("harbor", ["lighthouse"])]
+        for (kind, built) in full {
+            if let hex = site(near: cities[0], water: kind == "harbor") {
+                quarters.append(QuarterMarker(hex: hex, city: cities[0].id, owner: cities[0].owner, kind: kind, buildings: built))
+            }
+        }
+        for kind in ["campus", "market", "theater", "barracks", "arena", "harbor", "workshop"] as [QuarterKind] {
+            if let hex = site(near: cities[2], water: kind == "harbor") {
+                quarters.append(QuarterMarker(hex: hex, city: cities[2].id, owner: cities[2].owner, kind: kind, pillaged: kind == "market"))
+            }
+        }
+        return quarters
+    }
+
+    /// Three Fort sites two tiles from the first city: land, off the mountains and the other
+    /// cities, the woods first, then open ground.
+    static func forts(_ state: GameState, _ cities: [CityMarker]) -> [HexCoord] {
+        let map = state.map, c = cities[0].hex
+        let sites = map.coords(within: 2, of: c).filter { hex in
+            guard map.distance(hex, c) == 2, let t = map.tile(at: hex) else { return false }
+            return t.isLand && t.elevation != .mountains && cities.allSatisfy { map.distance($0.hex, hex) >= 2 }
+                && !state.units.contains { $0.position == hex }
+        }
+        var chosen: [HexCoord] = []
+        for hex in sites.sorted(by: { (map.tile(at: $0)!.feature == .forest ? 0 : 1) < (map.tile(at: $1)!.feature == .forest ? 0 : 1) })
+        where chosen.allSatisfy({ map.distance($0, hex) >= 2 }) {
+            chosen.append(hex)
+            if chosen.count == 3 { break }
+        }
+        return chosen
     }
 
     /// What each site stands on, for the log.
@@ -99,7 +152,8 @@ struct CityGallery {
 
     /// Renders g14…: cities and their borders (every city owns the tiles within two of it,
     /// `SkirmishFixture.territory`) at standard zoom and close up (tilted), zoomed out to their
-    /// tokens, top-down and in the fog, and the settlement atlas; GPU timings into `timing`.
+    /// tokens, top-down and in the fog, with their buildings and quarters, castles, star forts
+    /// and Forts, and the settlement atlas; GPU timings into `timing`.
     static func render(timing: inout [String]) throws {
         let (state, cities, middle) = try CityFixture.scene()
         print(CityFixture.describe(state, cities))
@@ -148,6 +202,66 @@ struct CityGallery {
         fog.setCameraScale(1.3)
         fog.centerCamera(on: middle, animated: false)
         _ = try ArtGallery.render(fog, "g14g-cities-fog.png")
+
+        // The capital with every centre building and its quarters round it, and the walled
+        // town's quarters with nothing built yet.
+        var built = cities
+        built[0].buildings = ["granary", "waterMill", "monument"]
+        built[2].buildings = ["monument"]
+        let quarters = CityFixture.quarters(state, built)
+        for (name, center) in [("g14h-cities-quarters.png", built[0].hex), ("g14i-cities-quarters-yards.png", built[2].hex)] {
+            let r = MapRenderer(state: state, viewer: PlayerID(0))
+            r.fogEnabled = false
+            r.setCities(built)
+            r.setQuarters(quarters)
+            r.setTerritory(territory)
+            _ = r.renderImage(width: ArtGallery.width, height: ArtGallery.height)
+            r.setCameraScale(0.6)
+            r.centerCamera(on: center, animated: false)
+            _ = try ArtGallery.render(r, name)
+        }
+
+        // Castles and star forts, whole and breached, and Forts on open ground and in the woods,
+        // one held.
+        var fortified = cities
+        fortified[0].buildings = ["walls", "castle"]
+        fortified[2].buildings = ["walls", "castle", "starFort"]
+        fortified[3].buildings = ["walls", "castle"]
+        fortified[7].buildings = ["walls", "castle", "starFort"]
+        fortified[7].wallHP = 0
+        var held = state
+        let forts = CityFixture.forts(state, cities)
+        _ = held.addUnit(.spearman, owner: PlayerID(0), at: forts[0])
+        var kinds = [UInt8](repeating: 0, count: state.map.tileCount)
+        for hex in forts { kinds[state.map.index(of: hex)!] = UInt8(Improvement.fort.rawValue) }
+        for (name, center, scale) in [("g14j-cities-castles.png", fortified[0].hex, 0.6), ("g14k-cities-star-forts.png", fortified[2].hex, 0.35),
+                                      ("g14l-forts.png", forts[0], 0.35)] as [(String, HexCoord, CGFloat)] {
+            let r = MapRenderer(state: held, viewer: PlayerID(0))
+            r.fogEnabled = false
+            r.setCities(fortified)
+            r.setTerritory(territory)
+            r.setImprovements(kinds)
+            _ = r.renderImage(width: ArtGallery.width, height: ArtGallery.height)
+            r.setCameraScale(scale)
+            r.centerCamera(on: center, animated: false)
+            _ = try ArtGallery.render(r, name)
+        }
+
+        // Every city in each era in turn, close up on the unwalled capital and the town by it.
+        let ungarrisoned = try CityFixture.scene(garrisons: false).state
+        for (era, name) in ["ancient", "classical", "medieval", "renaissance"].enumerated() {
+            var aged = cities
+            for i in aged.indices { aged[i].era = era }
+            aged[6].buildings = ["granary", "monument"]
+            let r = MapRenderer(state: ungarrisoned, viewer: PlayerID(0))
+            r.fogEnabled = false
+            r.setCities(aged)
+            r.setTerritory(territory)
+            _ = r.renderImage(width: ArtGallery.width, height: ArtGallery.height)
+            r.setCameraScale(0.24)
+            r.centerCamera(on: aged[6].hex, animated: false)
+            _ = try ArtGallery.render(r, "g14m-cities-era-\(era)-\(name).png")
+        }
 
         if let image = standard.townAtlas.makeImage() { MapRendererTests.save(image, "atlas-settlements.png") }
     }
@@ -359,9 +473,11 @@ struct CityGallery {
         #expect(remembered.hitTest(atViewPoint: hall) == .city(id: city.id, city.hex))
     }
 
-    /// Size tiers, capital keep, walls standing or breached, and seeded variety.
+    /// Size tiers, capital keep, walls (a castle's, a star fort's) standing or breached, and
+    /// seeded variety.
     @Test func settlementsFollowTheirMarkers() {
-        let base = CityMarker(id: 5, hex: HexCoord(q: 3, r: 4), owner: PlayerID(1), population: 1, capital: false, walls: false, hp: 1, wallHP: 0)
+        let base = CityMarker(id: 5, hex: HexCoord(q: 3, r: 4), owner: PlayerID(1), population: 1, capital: false, walls: false, hp: 1, wallHP: 0,
+                              era: 2)
         func pieces(_ change: (inout CityMarker) -> Void) -> [SettlementPiece] {
             var m = base
             change(&m)
@@ -377,6 +493,15 @@ struct CityGallery {
         #expect(standing.contains(.wallFrontLeft) && !standing.contains(.wallBreach) && standing.contains(.gatehouse))
         let breached = pieces { $0.walls = true; $0.wallHP = 0 }
         #expect(breached.contains(.wallBreach) && !breached.contains(.wallFrontLeft))
+        // A Castle's ring and a Star Fort's stand in place of the walls, each with its own gate.
+        let castle = pieces { $0.walls = true; $0.wallHP = 0.6; $0.buildings = ["walls", "castle"] }
+        #expect(castle.contains(.castleWallFrontLeft) && castle.contains(.castleGate) && castle.filter { $0 == .castleTower }.count == 5)
+        #expect(!castle.contains(where: walls.contains))
+        let star = pieces { $0.walls = true; $0.wallHP = 0.6; $0.buildings = ["walls", "castle", "starFort"] }
+        #expect(star.contains(.starWallFrontLeft) && star.contains(.fortGate) && !star.contains(where: walls.contains)
+                    && !star.contains(.castleTower))
+        #expect(pieces { $0.walls = true; $0.wallHP = 0; $0.buildings = ["walls", "castle"] }.contains(.castleWallBreach))
+        #expect(pieces { $0.walls = true; $0.wallHP = 0; $0.buildings = ["walls", "castle", "starFort"] }.contains(.starWallBreach))
         // The same city always looks the same; different cities differ.
         let look = { (id: Int) -> [Float] in
             var m = base
@@ -386,6 +511,68 @@ struct CityGallery {
         }
         #expect(look(9) == look(9))
         #expect(Set((0..<12).map(look)).count == 12)
+    }
+
+    /// A city is built in its owner's era: that era's hall (its capital's own), and houses
+    /// only from that era's kit; eras past the kit's last use its last.
+    @Test func citiesFollowTheirOwnersEra() {
+        let halls: [(SettlementPiece, SettlementPiece)] = [(.longhall, .greatHall), (.basilica, .classicalPalace), (.hall, .keep), (.townHall, .palazzo)]
+        for era in 0..<6 {
+            let kit = MapRenderer.eraKit(era)
+            let (hall, capital) = halls[min(era, 3)]
+            for population in [1, 4, 9] {
+                for capitalCity in [false, true] {
+                    let m = CityMarker(id: 20 + population, hex: HexCoord(q: 3, r: 4), owner: PlayerID(1), population: population,
+                                       capital: capitalCity, walls: false, hp: 1, wallHP: 0, era: era)
+                    let pieces = MapRenderer.buildLayout(m).pieces.map(\.piece)
+                    #expect(pieces.contains(capitalCity ? capital : hall), "era \(era) pop \(population)")
+                    #expect(pieces.filter(SettlementPiece.halls.contains).count == 1)
+                    let houses = pieces.filter(SettlementPiece.allHouses.contains)
+                    #expect(!houses.isEmpty && houses.allSatisfy(kit.houses.joined().contains), "era \(era) pop \(population): \(houses)")
+                }
+            }
+            // Its granary is the era's: one, and no other era's.
+            let m = CityMarker(id: 5, hex: HexCoord(q: 3, r: 4), owner: PlayerID(1), population: 4, capital: false, walls: false, hp: 1, wallHP: 0,
+                               buildings: ["granary"], era: era)
+            let stores = MapRenderer.buildLayout(m).pieces.map(\.piece).filter(MapRenderer.eraGranaries.contains)
+            #expect(stores == [MapRenderer.eraGranaries[min(era, 3)]], "era \(era): \(stores)")
+            // So is a village's well.
+            let village = CityMarker(id: 5, hex: HexCoord(q: 3, r: 4), owner: PlayerID(1), population: 1, capital: false, walls: false, hp: 1,
+                                     wallHP: 0, era: era)
+            let wells = MapRenderer.buildLayout(village).pieces.map(\.piece).filter(MapRenderer.eraWells.contains)
+            #expect(wells == [MapRenderer.eraWells[min(era, 3)]], "era \(era): \(wells)")
+        }
+        #expect(Set(MapRenderer.eraGranaries).count == 4 && Set(MapRenderer.eraWells).count == 4)
+        // The kits differ: no two eras share their halls or all their houses.
+        #expect(Set(MapRenderer.eraKits.map(\.hall)).count == 4 && Set(MapRenderer.eraKits.map(\.capital)).count == 4)
+        #expect(Set(MapRenderer.eraKits.map { Set($0.houses.joined()) }).count == 4)
+    }
+
+    /// The centre shows the buildings the city has of its own (a granary, a water mill, a
+    /// monument on the square), never one it has not built; a quarter's buildings never stand
+    /// in the centre; and building one keeps the houses where they were.
+    @Test func centreBuildingsShowOnceBuilt() {
+        for population in [1, 4, 8] {
+            var m = CityMarker(id: 11, hex: HexCoord(q: 3, r: 4), owner: PlayerID(1), population: population, capital: false, walls: false,
+                               hp: 1, wallHP: 0)
+            let bare = MapRenderer.buildLayout(m).pieces
+            for piece in [SettlementPiece.granary, .waterMill, .monument, .library, .market] {
+                #expect(!bare.contains { $0.piece == piece }, "\(piece) in a city of \(population) that has not built it")
+            }
+            m.buildings = ["granary", "waterMill", "monument", "library", "market", "university"]
+            let built = MapRenderer.buildLayout(m).pieces
+            for piece in [SettlementPiece.granary, .waterMill, .monument] {
+                #expect(built.filter { $0.piece == piece }.count == 1, "\(piece) shows once in a city of \(population)")
+            }
+            for piece in [SettlementPiece.library, .market, .university] {
+                #expect(!built.contains { $0.piece == piece }, "\(piece) belongs on its quarter's tile")
+            }
+            // Houses not displaced by a building stay put; no two pieces share a place.
+            let houses = { (pieces: [CityLayout.Placed]) in Set(pieces.filter { SettlementPiece.houses.contains($0.piece) }.map { "\($0.at)" }) }
+            #expect(houses(built).isSubset(of: houses(bare)))
+            let places = built.map { SIMD2<Float>(($0.at.x * 10).rounded(), ($0.at.y * 10).rounded()) }
+            #expect(Set(places.map { "\($0)" }).count == places.count)
+        }
     }
 
     /// The trodden ground under a settlement: earth with lanes, its square and main lane paved
@@ -404,7 +591,7 @@ struct CityGallery {
             #expect(ground.uv == (walls ? table.pavedGround : table.ground))
             #expect((ground.sizeAnchor.x < 0) == layout.mirrored)
             // The village's well stands east of the hall, or west in a mirrored plan.
-            let well = try #require(layout.pieces.first { $0.piece == .well })
+            let well = try #require(layout.pieces.first { MapRenderer.eraWells.contains($0.piece) })
             #expect((well.at.x < 0) == layout.mirrored)
             mirrored.insert(layout.mirrored)
         }
@@ -432,7 +619,7 @@ struct CityGallery {
         let state = GameState.newGame(seed: 3, map: generated.map, startPositions: generated.startPositions)
         let r = MapRenderer(state: state, viewer: PlayerID(0))
         #expect(r.unitAtlas.width == 2048 && r.unitAtlas.height <= 2112)
-        #expect(r.townAtlas.width == 2048 && r.townAtlas.height <= 512)
+        #expect(r.townAtlas.width == 2048 && r.townAtlas.height <= 1600)
         #expect(r.decorAtlas.width == 2048 && r.decorAtlas.height <= 1536)
         print("Atlas heights: decor \(r.decorAtlas.height), units \(r.unitAtlas.height), settlements \(r.townAtlas.height)")
         _ = try #require(r.renderImage(width: 800, height: 600))

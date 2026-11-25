@@ -35,7 +35,10 @@ import Testing
         // M2 2.2a: city Stability (M2 §5.2). M2 2.2b: quarters, queued quarters and their fixed cost (§5.3).
         // M2 2.4: raiders and remembered camps (M2 §11), minor factions (§12), trade routes (§13).
         // Tiles a city's owner took citizens off (Entertainers).
-        1: ["cities[].quarters", "cities[].quarters[].kind", "cities[].quarters[].tile", "cities[].quarters[].tile.q",
+        // The buildings and quarters a player saw in a city, and its owner's era (what the map draws of it).
+        1: ["players[].memory.cities[].buildings", "players[].memory.cities[].era", "players[].memory.cities[].quarters", "players[].memory.cities[].quarters[].kind",
+            "players[].memory.cities[].quarters[].tile", "players[].memory.cities[].quarters[].tile.q",
+            "players[].memory.cities[].quarters[].tile.r","cities[].quarters", "cities[].quarters[].kind", "cities[].quarters[].tile", "cities[].quarters[].tile.q",
             "cities[].quarters[].tile.r", "cities[].queue[].cost", "cities[].queue[].item.quarter", "cities[].queue[].item.quarter._0",
             "cities[].queue[].item.quarter.at", "cities[].queue[].item.quarter.at.q", "cities[].queue[].item.quarter.at.r",
             "cities[].stability", "cities[].loyalty", "cities[].freeCityLeader", "cities[].freeCityLeader.rawValue", "cities[].freeCityTurns", "players[].kind", "cities[].tilesBought", "cities[].specialists", "cities[].unworked", "cities[].unworked[].q", "cities[].unworked[].r", "map.tiles[].pillaged", "map.tiles[].resource", "map.tiles[].road", "players[].insights", "players[].memory.tileRoad",

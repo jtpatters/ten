@@ -63,6 +63,48 @@ import Testing
         expectSound(state)
     }
 
+    /// A player's era for its cities' look is the latest era of whose techs it knows at least
+    /// half, by cost; a sighting keeps the owner's era as seen (nil while the first).
+    @Test func citiesAreSeenInTheirOwnersEra() throws {
+        var state = makeTestState(width: 24, height: 12)
+        let rules = state.rules
+        try #require(rules.eras.count >= 4)
+        let theirs = addCity(&state, PlayerID(1), at: hex(14, 5))
+        let scout = state.addUnit(.scout, owner: PlayerID(0), at: hex(12, 5))
+        #expect(state.styleEra(of: PlayerID(1)) == 0 && state.players[0].memory.city(theirs)?.era == nil)
+        /// Gives player 1 the cheapest techs of `era` it lacks: while it stays under half their
+        /// cost (`half` false), or until it reaches half.
+        func learn(era: Int, half: Bool) {
+            let techs = rules.techs.indices.filter { rules.techEras[$0] == era }.sorted { rules.techs[$0].cost < rules.techs[$1].cost }
+            let total = techs.reduce(0) { $0 + rules.techs[$1].cost }
+            var known = techs.reduce(0) { $0 + (state.players[1].knows(rules.techs[$1].id) ? rules.techs[$1].cost : 0) }
+            for i in techs where !state.players[1].knows(rules.techs[i].id) {
+                let cost = rules.techs[i].cost
+                if half ? 2 * known >= total : 2 * (known + cost) >= total { break }
+                state.players[1].knownTechs.append(rules.techs[i].id)
+                known += cost
+            }
+            state.players[1].knownTechs.sort()
+        }
+        learn(era: 1, half: false)
+        let classical = Set(rules.techs.indices.filter { rules.techEras[$0] == 1 }.map { rules.techs[$0].id })
+        #expect(state.players[1].knownTechs.contains(where: classical.contains))   // some, under half
+        #expect(state.styleEra(of: PlayerID(1)) == 0)
+        learn(era: 1, half: true)
+        #expect(state.styleEra(of: PlayerID(1)) == 1)
+        learn(era: 3, half: true)
+        #expect(state.styleEra(of: PlayerID(1)) == 3)  // ahead in one era is enough, whatever came before
+
+        // Seen in sight; out of sight the memory keeps the era it saw.
+        refreshKnowledge(&state)
+        #expect(state.players[0].memory.city(theirs)?.era == 3)
+        try apply(.moveUnit(unit: scout, to: hex(9, 5)), &state)
+        state.players[1].knownTechs.removeAll()
+        refreshKnowledge(&state)
+        #expect(state.players[0].memory.city(theirs)?.era == 3)
+        expectSound(state)
+    }
+
     /// A remembered city is forgotten once its tile is seen without it.
     @Test func citiesSeenGoneAreForgotten() throws {
         var state = makeTestState(width: 24, height: 12)

@@ -16,6 +16,8 @@ import simd
 struct CityArtState {
     /// Each city's settlement, keyed by everything that shapes it.
     var layouts: [CityMarker: CityLayout] = [:]
+    /// Each quarter's, likewise (`MapRenderer+Quarters.swift`).
+    var quarterLayouts: [QuarterMarker: QuarterLayout] = [:]
     /// Bumped whenever the cities change (tap targets are redrawn).
     var version = 0
     var atlasTable: TownAtlasTable?
@@ -164,11 +166,64 @@ extension MapRenderer {
 
     // MARK: Layout
 
-    /// Puts a settlement together: the hall (or a capital's keep) at the back of the hex, houses
-    /// around it and props by tier, the plaza in front left clear for the units' base, and the
-    /// wall ring with its towers and gate (breached when the walls are down). Variety (which
-    /// houses, the mirror image of the plan, small offsets) is seeded by the city's id, so a
-    /// city keeps its look as it grows.
+    /// The places round the hall where houses and the centre's buildings stand (x before the
+    /// plan's mirror image, y north; tile sizes): beside the hall, behind it, either side of
+    /// the square, and at the square's front corners.
+    static let citySlots: [SIMD2<Float>] = [[-0.42, 0.26], [0.44, 0.22], [-0.24, 0.57], [0.27, 0.58], [-0.28, 0.07], [0.3, 0.06],
+                                            [-0.54, -0.06], [0.55, -0.08]]
+    /// The centre's own buildings as the settlement shows them once built, and the slot each
+    /// takes (`citySlots`), or nil for the monument, which stands on the square.
+    static let centreBuildings: [(id: BuildingID, piece: SettlementPiece, slot: Int?)] = [
+        ("granary", .granary, 7), ("waterMill", .waterMill, 6), ("monument", .monument, nil),
+    ]
+    /// Where the monument stands: at the square's front corner, clear of the units.
+    static let monumentSpot: SIMD2<Float> = [-0.36, -0.3]
+
+    /// What a city is built of in each of the rules' eras (ART.md §11 "Eras"): its hall, its
+    /// capital's, and its houses by size tier (village, town, city).
+    static let eraKits: [(hall: SettlementPiece, capital: SettlementPiece, houses: [[SettlementPiece]])] = [
+        // Ancient: round huts, mud brick, longhouses and thatch round a longhall.
+        (.longhall, .greatHall, [[.house5, .mudHouse, .house4], [.house5, .mudHouse, .house4, .house0], [.mudHouse, .house4, .house0, .house5, .mudHouse]]),
+        // Classical: whitewash and terracotta round a basilica's temple front.
+        (.basilica, .classicalPalace, [[.house1, .villa, .courtyardHouse], [.villa, .courtyardHouse, .insula, .house1],
+                                       [.insula, .villa, .courtyardHouse, .insula, .house1]]),
+        // Medieval: timber, thatch and stone round the timber hall or the keep.
+        (.hall, .keep, [[.house0, .house5, .house4, .house1], SettlementPiece.houses, [.house2, .house3, .house1, .house0, .house4]]),
+        // Renaissance: brick and plaster townhouses and manors round a town hall or a palace.
+        (.townHall, .palazzo, [[.house3, .gableHouse, .house1], [.gableHouse, .manor, .house3, .townhouse],
+                               [.townhouse, .gableHouse, .manor, .townhouse, .house3]]),
+    ]
+
+    /// The granary each era builds (the last one's past it).
+    static let eraGranaries: [SettlementPiece] = [.granary, .horreum, .barn, .storehouse]
+    /// The well each era digs (the last one's past it).
+    static let eraWells: [SettlementPiece] = [.shaduf, .puteal, .well, .fountain]
+
+    /// The kit of era `era` (the last one's past it).
+    static func eraKit(_ era: Int) -> (hall: SettlementPiece, capital: SettlementPiece, houses: [[SettlementPiece]]) {
+        eraKits[min(max(era, 0), eraKits.count - 1)]
+    }
+
+    /// Which wall ring a city has: the best of what it has built (a Castle and a Star Fort each
+    /// stand on the walls before them).
+    enum WallStyle {
+        case walls, castle, starFort
+        init?(_ city: CityMarker) {
+            if city.buildings.contains("starFort") { self = .starFort }
+            else if city.buildings.contains("castle") { self = .castle }
+            else if city.walls { self = .walls }
+            else { return nil }
+        }
+    }
+
+    /// Puts a settlement together: the hall (or a capital's keep) at the back of the hex, the
+    /// centre's own buildings the city has (a granary, a water mill, a monument on the square),
+    /// houses round it by tier in the places left, props, the plaza in front left clear for the
+    /// units' base, and the wall ring with its towers and gate (breached when the walls are
+    /// down): a castle's taller, with five big towers, a star fort's low and bastioned.
+    /// Variety (which houses, the mirror image of the plan, small offsets) is seeded by the
+    /// city's id, so a city keeps its look as it grows. A quarter's buildings stand on its
+    /// own tile (`quarterLayout`).
     static func buildLayout(_ city: CityMarker) -> CityLayout {
         let tier = CityLayout.tier(city.population)
         let seed = UInt64(bitPattern: Int64(city.id)) &* 0x9E37_79B9_7F4A_7C15 &+ 0x5EED
@@ -181,63 +236,79 @@ extension MapRenderer {
         }
         let flip: Float = roll(0) < 0.5 ? 1 : -1
         var buildings: [CityLayout.Placed] = []
-        func put(_ piece: SettlementPiece, _ x: Float, _ y: Float, scale: Float = 1, slot: Int) {
+        func put(_ piece: SettlementPiece, _ at: SIMD2<Float>, scale: Float = 1, slot: Int) {
             let jitter = SIMD2(roll(10 + slot) - 0.5, roll(30 + slot) - 0.5) * 0.04
-            buildings.append(.init(piece: piece, at: SIMD2(x * flip, y) + jitter, scale: scale))
+            buildings.append(.init(piece: piece, at: SIMD2(at.x * flip, at.y) + jitter, scale: scale))
         }
-        // Houses: modest ones in a village, two storeys and stone in a city.
-        let pools: [[SettlementPiece]] = [[.house0, .house5, .house4, .house1], SettlementPiece.houses, [.house2, .house3, .house1, .house0, .house4]]
-        let pool = pools[tier]
+        // The hall (a capital's own) stands at the back, rising over the units on the plaza.
+        let kit = Self.eraKit(city.era)
+        put(city.capital ? kit.capital : kit.hall, [0.02, 0.36], scale: city.capital ? 0.9 : 1.05, slot: 0)
+        // The centre's buildings first, then houses in the places left.
+        var taken = Set<Int>()
+        for (id, piece, slot) in centreBuildings where city.buildings.contains(id) {
+            let piece = piece == .granary ? eraGranaries[min(max(city.era, 0), eraGranaries.count - 1)] : piece
+            if let slot {
+                put(piece, citySlots[slot], slot: 20 + slot)
+                taken.insert(slot)
+            } else {
+                put(piece, monumentSpot, scale: 0.95, slot: 19)
+            }
+        }
+        // Houses of its era: modest ones in a village, the grander ones in a city.
+        let pool = kit.houses[tier]
+        let places: [[Int]] = [[0, 1, roll(3) < 0.5 ? 2 : 3], [0, 1, 2, 3, 6], [0, 1, 3, 4, 5, 2, 6]]
         var lastHouse: SettlementPiece?
-        func house(_ x: Float, _ y: Float, slot: Int) {
-            var piece = pool[Int(roll(50 + slot) * Float(pool.count)) % pool.count]
+        for (n, slot) in places[tier].enumerated() where !taken.contains(slot) {
+            var piece = pool[Int(roll(50 + n + 1) * Float(pool.count)) % pool.count]
             if piece == lastHouse { piece = pool[(pool.firstIndex(of: piece)! + 1) % pool.count] }
             lastHouse = piece
-            put(piece, x, y, scale: 0.92 + 0.14 * roll(70 + slot), slot: slot)
+            put(piece, citySlots[slot], scale: 0.92 + 0.14 * roll(70 + n + 1), slot: n + 1)
+            taken.insert(slot)
         }
-        // The hall (a capital's keep) stands at the back, rising over the units on the plaza.
-        put(city.capital ? .keep : .hall, 0.02, 0.36, scale: city.capital ? 1.12 : 1.05, slot: 0)
+        // Props: a village's well, a town's haystacks and a city's well outside the houses, the
+        // well the era's.
+        let well = eraWells[min(max(city.era, 0), eraWells.count - 1)]
         switch tier {
         case 0:
-            house(-0.42, 0.26, slot: 1)
-            house(0.44, 0.22, slot: 2)
-            if roll(3) < 0.5 { house(-0.2, 0.56, slot: 3) } else { house(0.26, 0.58, slot: 3) }
-            put(.well, 0.56, -0.06, slot: 4)
+            if !taken.contains(7) { put(well, citySlots[7], slot: 9) }
         case 1:
-            house(-0.42, 0.26, slot: 1)
-            house(0.44, 0.22, slot: 2)
-            house(-0.22, 0.56, slot: 3)
-            house(0.27, 0.58, slot: 4)
-            house(-0.55, -0.02, slot: 5)
-            put(.granary, 0.56, -0.04, slot: 6)
-            if !city.walls { put(.hay, -0.66, -0.3, scale: 0.9, slot: 7) }
+            if !city.walls { put(.hay, [-0.66, -0.3], scale: 0.9, slot: 7) }
         default:
-            house(-0.42, 0.26, slot: 1)
-            house(0.44, 0.22, slot: 2)
-            put(.granary, -0.24, 0.57, slot: 3)
-            house(0.27, 0.58, slot: 4)
-            house(-0.28, 0.07, slot: 5)
-            house(0.3, 0.06, slot: 6)
-            put(.market, -0.54, -0.06, slot: 7)
-            put(.library, 0.55, -0.08, slot: 8)
-            if !city.walls { put(.well, -0.7, -0.32, scale: 0.9, slot: 9) }
+            if !city.walls { put(well, [-0.7, -0.32], scale: 0.9, slot: 9) }
         }
         buildings.sort { $0.at.y > $1.at.y }
 
         var out = CityLayout()
         out.ground = city.walls ? 1.85 : [1.5, 1.7, 1.85][tier]
         out.mirrored = flip < 0
-        out.paved = city.walls
-        let r = Float(SettlementPiece.wallRadius)
-        if city.walls {
+        out.paved = city.walls || city.era >= 3
+        let r = Float(SettlementPiece.wallRadius), breached = city.wallHP <= 0
+        switch WallStyle(city) {
+        case nil:
+            out.pieces += buildings
+        case .walls:
             out.pieces += [.init(piece: .wallBackLeft, at: .zero), .init(piece: .wallBackRight, at: .zero), .init(piece: .tower, at: [0, r])]
-        }
-        out.pieces += buildings
-        if city.walls {
-            let breached = city.wallHP <= 0
+            out.pieces += buildings
             out.pieces += [.init(piece: breached ? .wallBreach : .wallFrontLeft, at: .zero), .init(piece: .wallFrontRight, at: .zero),
                            .init(piece: .tower, at: [-r, 0]), .init(piece: .tower, at: [r, 0]),
                            .init(piece: .gatehouse, at: [0, -r - 0.05])]
+        case .castle:
+            // Taller walls, five big towers (two more at the back corners), a twin-towered gate.
+            let d = r * 0.7071
+            out.pieces += [.init(piece: .castleWallBackLeft, at: .zero), .init(piece: .castleWallBackRight, at: .zero),
+                           .init(piece: .castleTower, at: [-d, d]), .init(piece: .castleTower, at: [d, d]),
+                           .init(piece: .castleTower, at: [0, r])]
+            out.pieces += buildings
+            out.pieces += [.init(piece: breached ? .castleWallBreach : .castleWallFrontLeft, at: .zero),
+                           .init(piece: .castleWallFrontRight, at: .zero),
+                           .init(piece: .castleTower, at: [-r, 0]), .init(piece: .castleTower, at: [r, 0]),
+                           .init(piece: .castleGate, at: [0, -r - 0.06])]
+        case .starFort:
+            // Low brick ramparts with a bastion to each quarter, round a gate in the front curtain.
+            out.pieces += [.init(piece: .starWallBackLeft, at: .zero), .init(piece: .starWallBackRight, at: .zero)]
+            out.pieces += buildings
+            out.pieces += [.init(piece: breached ? .starWallBreach : .starWallFrontLeft, at: .zero), .init(piece: .starWallFrontRight, at: .zero),
+                           .init(piece: .fortGate, at: [0, -Float(SettlementPiece.starCurtain) - 0.03])]
         }
         // Roofs (the hall first), and the crown: the highest top on screen.
         let depth = Float(SettlementSprite.depth)
@@ -251,7 +322,7 @@ extension MapRenderer {
                 out.crown = SIMD3(0, placed.at.y, top)
             }
         }
-        for placed in buildings where placed.piece == .hall || placed.piece == .keep || SettlementPiece.houses.contains(placed.piece) {
+        for placed in buildings where SettlementPiece.halls.contains(placed.piece) || SettlementPiece.allHouses.contains(placed.piece) {
             guard let box = SettlementSprite.bounds[placed.piece] else { continue }
             let top = (box.w - placed.piece.foot.y) * placed.piece.edge * placed.scale
             out.roofs.append(SIMD3(placed.at.x + 0.03, placed.at.y, top * 0.78))

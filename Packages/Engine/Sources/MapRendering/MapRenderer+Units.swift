@@ -295,26 +295,22 @@ extension MapRenderer {
         // drawn after the city (on a tribal village's tile a unit stands only while it fades).
         let towns = shownCities(bounds: bounds)
         let villages = shownTribalVillages(bounds: bounds)
+        let quarters = shownQuarters(bounds: bounds)
+        let forts = shownForts(bounds: bounds)
         let townTable = townAtlasTable()
         let cityTiles = Set(towns.compactMap { state.map.normalize($0.marker.hex) })
         var order: [FigureEntry] = []
         do {
-            let byDepth = towns.indices.sorted { towns[$0].center.y > towns[$1].center.y }
-            let villagesByDepth = villages.indices.sorted { villages[$0].center.y > villages[$1].center.y }
-            var settlements: [(y: Float, entry: FigureEntry)] = []
-            settlements.reserveCapacity(byDepth.count + villagesByDepth.count)
-            var j = 0, k = 0
-            while j < byDepth.count || k < villagesByDepth.count {
-                if j < byDepth.count, k >= villagesByDepth.count || towns[byDepth[j]].center.y >= villages[villagesByDepth[k]].center.y {
-                    settlements.append((towns[byDepth[j]].center.y, .city(byDepth[j])))
-                    j += 1
-                } else {
-                    settlements.append((villages[villagesByDepth[k]].center.y, .tribalVillage(villagesByDepth[k])))
-                    k += 1
-                }
-            }
-            var i = 0
-            j = 0
+            // Back to front; at the same depth a city before a tribal village before a quarter
+            // before a fort.
+            var settlements: [(y: Float, rank: Int, entry: FigureEntry)] = []
+            settlements.reserveCapacity(towns.count + villages.count + quarters.count + forts.count)
+            for (j, town) in towns.enumerated() { settlements.append((town.center.y, 0, .city(j))) }
+            for (k, village) in villages.enumerated() { settlements.append((village.center.y, 1, .tribalVillage(k))) }
+            for (q, quarter) in quarters.enumerated() { settlements.append((quarter.center.y, 2, .quarter(q))) }
+            for (f, fort) in forts.enumerated() { settlements.append((fort.center.y, 3, .fort(f))) }
+            settlements.sort { $0.y != $1.y ? $0.y > $1.y : $0.rank < $1.rank }
+            var i = 0, j = 0
             while i < spots.count || j < settlements.count {
                 if j < settlements.count, i >= spots.count || settlements[j].y + 0.25 * s > spots[i].center.y {
                     order.append(settlements[j].entry)
@@ -361,6 +357,10 @@ extension MapRenderer {
         // cast shadows. (Zoomed out, a faint clearing under the token.)
         for town in towns { sprites.append(cityGround(town, table: townTable, opacity: 0.3 + 0.7 * near)) }
         for village in villages { sprites.append(tribalVillageGround(village, opacity: (0.3 + 0.7 * near) * village.opacity)) }
+        for quarter in quarters {
+            if let ground = quarterGround(quarter, table: townTable, opacity: 0.3 + 0.7 * near) { sprites.append(ground) }
+        }
+        for fort in forts { sprites.append(fortGround(fort, table: townTable, opacity: 0.3 + 0.7 * near)) }
         claim(nil)
         if near > 0 {
             for spot in spots { sprites.append(base(spot, .baseFill)) }
@@ -460,6 +460,22 @@ extension MapRenderer {
                     let front = tribalVillageFront(village)
                     frame.figures.append(.init(range: first..<sprites.count, feet: front.feet, size: 2 * front.ring.z, ring: front.ring))
                     continue
+                case let .quarter(q):
+                    // No tap target: a tap on a quarter picks the ground.
+                    let quarter = quarters[q], first = sprites.count
+                    sprites += quarterPieces(quarter, table: townTable, opacity: near)
+                    claim(nil)
+                    let front = quarterFront(quarter)
+                    frame.figures.append(.init(range: first..<sprites.count, feet: front.feet, size: 2 * front.ring.z, ring: front.ring))
+                    continue
+                case let .fort(f):
+                    // No tap target: a tap on a fort picks the ground (or the unit holding it).
+                    let fort = forts[f], first = sprites.count
+                    sprites += fortPieces(fort, table: townTable, opacity: near)
+                    claim(nil)
+                    let front = fortFront(fort)
+                    frame.figures.append(.init(range: first..<sprites.count, feet: front.feet, size: 2 * front.ring.z, ring: front.ring))
+                    continue
                 case let .spot(i):
                     index = i
                 }
@@ -516,6 +532,7 @@ extension MapRenderer {
         if near > 0 {
             for town in towns { sprites += citySmoke(town, opacity: near) }
             for village in villages { sprites += tribalVillageSmoke(village, opacity: near * village.opacity) }
+            for quarter in quarters { sprites += quarterSmoke(quarter, opacity: near) }
             claim(nil)
         }
 
@@ -1094,7 +1111,7 @@ extension MapRenderer {
 /// One entry of the unit pass's figure groups, back to front (`unitFrame`): a spot of units, a
 /// city or a tribal village, by its index this frame.
 enum FigureEntry {
-    case spot(Int), city(Int), tribalVillage(Int)
+    case spot(Int), city(Int), tribalVillage(Int), quarter(Int), fort(Int)
 }
 
 /// Atlas rects of the unit sprites, looked up once (`unitAtlasTable`).

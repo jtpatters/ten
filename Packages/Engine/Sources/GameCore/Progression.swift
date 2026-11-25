@@ -33,6 +33,24 @@ extension GameState {
         fx.emit(.worldEraAdvanced(era: era + 1), .everyone)
     }
 
+    // MARK: A player's era
+
+    /// The era a player's cities are drawn in (ART.md §11 "Eras"): the latest era of whose
+    /// techs it knows at least half, weighted by cost; 0 (the first) without eras.
+    public func styleEra(of player: PlayerID) -> Int {
+        guard players.indices.contains(player.rawValue), rules.eras.count > 1 else { return 0 }
+        let me = players[player.rawValue]
+        for era in rules.eras.indices.dropFirst().reversed() {
+            var total = 0, known = 0
+            for i in rules.techs.indices where rules.techEras[i] == era {
+                total += rules.techs[i].cost
+                if me.knows(rules.techs[i].id) { known += rules.techs[i].cost }
+            }
+            if total > 0, 2 * known >= total { return era }
+        }
+        return 0
+    }
+
     // MARK: Insights
 
     /// After a command: fires the Insights the command's events may have completed (M2 §6.2).

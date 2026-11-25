@@ -53,8 +53,9 @@ final class MapOverlay: UIView {
     /// Time spent placing layers per frame (ms, smoothed): the developer readout.
     private(set) var layoutMilliseconds: Double = 0
 
-    /// Marks pinned to tiles under the banners: own built quarters (a glyph each) and, while
-    /// a quarter is placed, its legal sites' adjacency (M2 §18.2).
+    /// Marks pinned to tiles under the banners: own built quarters (a glyph each, at strategic
+    /// zoom only: closer in, the map draws the quarter itself) and, while a quarter is placed,
+    /// its legal sites' adjacency (M2 §18.2).
     struct QuarterMark: Equatable {
         var hex: HexCoord
         var symbol: String
@@ -120,7 +121,7 @@ final class MapOverlay: UIView {
     private let markLayer = CALayer()
     /// Each mark's layer and tile, and how far below the tile's centre it hangs (a fraction of
     /// the tile's width on screen).
-    private var marks: [(layer: CALayer, hex: HexCoord, drop: CGFloat)] = []
+    private var marks: [(layer: CALayer, hex: HexCoord, drop: CGFloat, farOnly: Bool)] = []
     private let bannerLayer = CALayer()
     private let floaterLayer = CALayer()
     private var slots: [CityID: Slot] = [:]
@@ -602,30 +603,31 @@ final class MapOverlay: UIView {
         for mark in marks { mark.layer.removeFromSuperlayer() }
         marks.removeAll()
         let labelled = Set(siteLabels.map(\.hex))
-        var arts: [(DamageArt.Rendered, HexCoord)] = quarterMarks.filter { !labelled.contains($0.hex) }.compactMap { mark in
-            QuarterMarkArt.image(mark.symbol, pillaged: mark.pillaged, scale: scale).map { ($0, mark.hex) }
+        var dropped: [(DamageArt.Rendered, HexCoord, CGFloat, Bool)] = quarterMarks.filter { !labelled.contains($0.hex) }.compactMap { mark in
+            QuarterMarkArt.image(mark.symbol, pillaged: mark.pillaged, scale: scale).map { ($0, mark.hex, 0, true) }
         }
+        var arts: [(DamageArt.Rendered, HexCoord)] = []
         arts += campMarks.filter { !labelled.contains($0) }.compactMap { hex in
             QuarterMarkArt.image("tent.2.fill", pillaged: true, scale: scale).map { ($0, hex) }
         }
         arts += siteLabels.compactMap { label in DamageArt.image(label.text, fill: .gift, big: false, scale: scale).map { ($0, label.hex) } }
-        var dropped: [(DamageArt.Rendered, HexCoord, CGFloat)] = arts.map { ($0.0, $0.1, 0) }
+        dropped += arts.map { ($0.0, $0.1, 0, false) }
         // Citizens: low in the tile, or in its middle with the yields while tiles are chosen.
         dropped += citizenMarks.filter { !labelled.contains($0.hex) }.compactMap { mark in
-            CitizenMarkArt.image(mark.kind, yields: mark.yields, scale: scale).map { ($0, mark.hex, mark.yields == nil ? 0.24 : 0.1) }
+            CitizenMarkArt.image(mark.kind, yields: mark.yields, scale: scale).map { ($0, mark.hex, mark.yields == nil ? 0.24 : 0.1, false) }
         }
         // War tokens: under a group's units, in the middle of other tiles.
         dropped += armyMarks.filter { !labelled.contains($0.hex) }.compactMap { mark in
-            ArmyMarkArt.image(mark.kind, scale: scale).map { ($0, mark.hex, mark.kind == .member ? 0.3 : 0) }
+            ArmyMarkArt.image(mark.kind, scale: scale).map { ($0, mark.hex, mark.kind == .member ? 0.3 : 0, false) }
         }
-        for (art, hex, drop) in dropped {
+        for (art, hex, drop, farOnly) in dropped {
             let layer = CALayer()
             layer.contents = art.image
             layer.contentsScale = scale
             layer.bounds = CGRect(origin: .zero, size: art.size)
             layer.isHidden = true
             markLayer.addSublayer(layer)
-            marks.append((layer, hex, drop))
+            marks.append((layer, hex, drop, farOnly))
         }
         CATransaction.commit()
     }
@@ -652,8 +654,9 @@ final class MapOverlay: UIView {
     private func placeMarks(_ renderer: MapRenderer, screen: CGRect, snap: (CGFloat) -> CGFloat) {
         guard !marks.isEmpty else { return }
         let points = renderer.screenPoints(of: marks.map(\.hex), lift: 0)
+        let far = renderer.showsStrategicTokens
         for (mark, point) in zip(marks, points) {
-            guard let p = point, screen.contains(p) else {
+            guard let p = point, screen.contains(p), far || !mark.farOnly else {
                 mark.layer.isHidden = true
                 continue
             }

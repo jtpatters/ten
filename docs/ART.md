@@ -186,7 +186,10 @@ S is the HSV saturation of the median colour, L* is CIELAB lightness and ΔE is 
 - Renderer setup at most 150 ms slower than the baseline; decoration placement at most 30 ms
   on the Large map; total texture memory at most **80 MB** on the Large map (M3a-D10, for era
   art; M1 §15 had 48 MB). Atlases are 2048 wide and as tall as their packing needs (below):
-  at M3a 3a.1, decor 1424, units 2112, settlements 448, and 54.8 MB on the Large map. Data
+  at M3a 3a.1, decor 1424, units 2112, settlements 448, and 54.8 MB on the Large map; with
+  the buildings and quarters (§11), settlements 816 and 58.9 MB; with castles, star forts
+  and Forts, settlements 1232 and 63.3 MB; with the era kits, settlements 1552 and 67.0 MB; with each era's granary and well and the
+  Fort's magazine, settlements 1568 and 67.0 MB. Data
   cells hold two types each where they can (red and green, blue and alpha). M2's nine land
   units and the Trader mirror their west-facing body to face east: placeholder art from the
   48 MB budget, so their sun is on the wrong side facing east, the one exception to the
@@ -396,21 +399,30 @@ S is the HSV saturation of the median colour, L* is CIELAB lightness and ΔE is 
 Settlements are put together at draw time from a kit of procedural pieces in the house style
 (same outline, light and materials as the figures), so there is no per-city art.
 
-- **Kit** (`SettlementSprites.swift`, the 2048×512 settlement atlas): a hall and a capital's
-  keep, six houses (thatched cottage, tiled cottage, two-storey timber house, stone house,
-  longhouse, round hut), granary, library (columned temple front), market stalls, well and
-  haystacks, wall towers, a gatehouse, and the wall ring in four quarters plus a breached
-  front quarter with rubble; and the trodden ground under a settlement, in two versions.
+- **Kit** (`SettlementSprites.swift` and `SettlementSprites+Civic.swift`, the 2048-wide
+  settlement atlas, at most 1600 tall): a hall and a capital's keep, six houses (thatched
+  cottage, tiled cottage, two-storey timber house, stone house, longhouse, round hut),
+  granary, well and haystacks, wall towers, a gatehouse, and the wall ring in four quarters
+  plus a breached front quarter with rubble; the trodden ground under a settlement, in two
+  versions; the centre's monument (an obelisk on a stepped plinth draped in team cloth) and
+  water mill (its wheel in the race); the quarters' pieces (below); and a castle's and a
+  star fort's rings with their towers and gates (below); and each era's houses, hall and
+  capital (`SettlementSprites+Eras.swift`, "Eras" below); the later eras' granaries and wells,
+  and a Fort's powder magazine (`SettlementSprites+Stores.swift`).
   256 cells for the big pieces, the wall quarters and the grounds, 128 for the rest: one
   texel density (about 233 texels per tile size) for the whole kit. Pieces are white-and-material art; banners, pennants and
   awnings are team paint with their own mask cells, so **owner colour appears only on
   banners and trims**, multiplied in like the figures' team paint.
 - **Layout** (`MapRenderer+Cities.swift`): the hall (or the keep, bigger) stands at the back
-  of the hex, houses around it, props by tier, and the plaza in front stays clear for the
-  units' base. Size tiers by population: 1–2 a village (three houses and a well), 3–5 a
-  town (five houses, granary, haystacks), 6+ a city (two-storey and stone houses, granary,
-  market and library). Seeded by the city id: which houses, the mirror image of the plan and
-  small offsets, so a city keeps its look as it grows and no two neighbours match.
+  of the hex, eight places round it, and the plaza in front stays clear for the units' base.
+  What the city has built of the centre's own buildings (`CityMarker.buildings`) takes its
+  place first: the granary at the front east, the water mill at the front west, the
+  monument on the square's front corner; houses fill the places left by tier, and props
+  follow. Size tiers by population: 1–2 a village (three houses and a well), 3–5 a town
+  (five houses, haystacks), 6+ a city (seven houses, two-storey and stone among them, and a
+  well outside the walls). A building never shows unbuilt; a quarter's buildings stand on
+  its own tile. Seeded by the city id: which houses, the mirror image of the plan and small
+  offsets, so a city keeps its look as it grows and no two neighbours match.
 - **Ground**: a patch of trodden earth (1.5, 1.7 and 1.85 tile sizes across by tier; 1.85,
   filling the ring, when walled), mottled darker and paler, with worn lanes: in from the
   south edge to a worn square in front of the hall, on to the hall, out to the houses on
@@ -421,7 +433,57 @@ Settlements are put together at draw time from a kit of procedural pieces in the
   zoomed out it fades to 30% of that under the token.
 - **Walls** (`walls`): a ring of radius 0.74 tile sizes with four towers and a gatehouse;
   breached (`wallHP` 0) the front-left quarter shows a gap and rubble. A capital's keep is
-  the tallest piece in view.
+  the tallest piece in view. The best of the city's walls is drawn (`WallStyle`):
+  - **Castle** (`castle`): the same ring taller (0.235) and thicker, of darker stone, its
+    parapet out on corbels (machicolations) over arrow slits; five big drum towers with
+    corbelled parapets and steep slate roofs (two more at the back corners); a tall gatehouse
+    between two drum towers, its portcullis half up, the owner's banner over the arch.
+  - **Star Fort** (`starFort`): a low brick-faced rampart (0.13) sloping out to a wet ditch,
+    its top a turfed walk behind an earthen parapet, round eight bastions (two to a quarter,
+    points at 0.92, the curtain at 0.66) with a gun on its carriage at each point; in the front curtain a
+    gateway with a rusticated stone arch under a pediment and the owner's flag. Breached, the
+    rampart slumps to a gap between the front-left bastions, with rubble, its stone cordon
+    broken there.
+- **Eras** (`MapRenderer.eraKits`, `CityMarker.era`): a city is built in its owner's era,
+  the latest era of whose techs the owner knows at least half by cost
+  (`GameState.styleEra(of:)`; a sighting keeps the era it saw, so a foreign city looks as
+  last seen). Each era has its hall, its capital's own, and its houses by size tier; eras
+  past the last kit use it. Renaissance towns are paved, walled or not. The granary is the
+  era's too (`MapRenderer.eraGranaries`): the Ancient beehive store on staddle stones, a
+  Classical horreum (buttressed stone under tiles, vents under its raised floor, amphorae at
+  the door), a Medieval tithe barn (planks under deep thatch, its wagon doors open) and a
+  Renaissance corn house (plaster and quoins under a steep hipped tile roof, rows of
+  shuttered vents, vent dormers and a hoist loft with a sack on the rope). So is the
+  well (`MapRenderer.eraWells`): an Ancient shaduf (a sweep pole on a forked post over a ring
+  of stones, a jar beside it), a Classical marble wellhead carved with a garland under an
+  iron pulley arch, a cypress behind, the Medieval roofed well, and a Renaissance fountain
+  (an octagonal basin, a column and a spilling upper bowl).
+  - **Ancient**: a thatched longhall with carved horns at its gable and the hearth glowing in
+    its door; the capital's on a stone platform between banner poles, a standing stone by
+    it; round huts, mud-brick houses (flat roofs on beams, a room and a ladder on top),
+    longhouses and thatched cottages.
+  - **Classical**: a basilica behind a four-column temple front, a team tondo in its
+    pediment; the capital's a broad two-storey palace under a low hipped roof (an arcade
+    below, a colonnaded loggia hung with team banners above), its end pavilions and a
+    temple-front portico standing out from the front, a bronze statue before it; whitewashed villas with a porch and a cypress, ochre tenements with shops below
+    and a balcony above, courtyard houses behind a coped wall, tiled cottages.
+  - **Medieval**: the timber hall and the keep (coursed stone with flat buttresses, a
+    battlemented parapet all round a hipped slate roof, a turret under a conical cap on each
+    corner, the banner on the tallest, and a battlemented forebuilding with the door), with
+    the first six houses.
+  - **Renaissance**: a town hall over a stone arcade with a clock tower and a verdigris
+    cupola; the capital's a palazzo with a rusticated base, a balcony hung with banners,
+    corner pavilions, windows down its side, a low slate roof behind its balustrade and a
+    dome; brick and plaster townhouses under stepped and curved gables,
+    Dutch-gabled houses, stone manors under hipped roofs with dormers.
+  The houses in a quarter's corner come from its city's era too (`QuarterMarker.era`).
+- **Forts** (`MapRenderer+Forts.swift`): a Fort improvement the viewer knows of
+  (`setImprovements`) stands on its tile as the star fort's rampart and gate at 0.6 of a
+  city's, round a trodden parade ground with a powder magazine at its back (brick under a
+  stone roof, a keg and a pile of shot); the unit pass draws it just behind the units on its
+  tile, so a unit holding it stands inside. Its flag flies the tile's territory owner's
+  colour (white on unclaimed land); the plants on its tile hide; never on unexplored tiles,
+  as last seen in the fog; it fades with the figures zoomed out; a tap picks the ground.
 - **Damage**: below full hit points, smoke rises over the roofs, a column per third lost
   (dark at the roof, lightening as it billows east, embers at its foot; six-second rises).
 - **Layering**: a settlement's ground lies under the decorations; its pieces are one figure
@@ -433,6 +495,28 @@ Settlements are put together at draw time from a kit of procedural pieces in the
   over the buildings; the ground's baked relief stays, so a hill city still sits on its
   rise), and the plants and rocks straddling an edge onto it. A neighbour's relief reaching
   onto it stays, so a mountain range beside a city keeps its skyline.
+- **Quarters** (`MapRenderer+Quarters.swift`, `QuarterMarker`): each built quarter is drawn
+  on its own tile by the same pass, as a city is: its yard, standing from the day it is
+  placed, and the buildings raised in it as they are built, on a trodden ground 1.2 tile
+  sizes across. Campus: a stone schoolhouse with a bell cote, the library, and a university
+  (a two-storey range round a clock tower under a cupola). Market: a loaded cart and crates,
+  the market stalls, and a bank (rusticated ground floor, ochre walls, three gilt balls).
+  Workshop: a timber yard with a crane, and a brick workshop with its forge glowing through
+  the doors. Harbor (on the water, no ground): a pier with a moored boat, and a lighthouse
+  banded in team paint on its rock, its lantern burning. Barracks: a drill yard (palisade,
+  archery butt, dummy, banner), a barracks hung with team shields, and a thatched stable
+  with a horse looking out. Theater: a stage with a team curtain, an amphitheater (stone
+  tiers in a half bowl, a colonnade round its rim), and a museum (a portico with team
+  banners under a verdigris dome). Arena: a tiltyard with a striped stand, and an arena
+  (two storeys of arches round a sanded floor, team pennants on its rim). Aqueduct: a run
+  of arches carrying a glinting channel, a fountain basin at its foot. A big building
+  stands at the back of the tile, others either side of the middle, the yard where room is
+  left (in the middle while nothing is built), and an urban quarter (campus, market,
+  workshop, theater) keeps a house at a back corner while there is room. Seeded by the
+  tile. The plants on its tile hide (its relief stays); out of sight it is drawn as last
+  seen; pillaged, smoke rises over its tallest piece. A tap on one picks the ground. At
+  strategic zoom the pieces fade with the figures and the App's quarter glyph marks own
+  quarters (the glyph shows only then).
 - **Zoom**: settlements grow up to 18% as the view zooms out (as the figures do), so they
   keep their presence next to the units. At strategic zoom the pieces fade with the figures
   and a token takes their place: a crenellated plate in the owner's colour with their
@@ -617,6 +701,11 @@ already fetch.
   - `g14e` at strategic zoom;
   - `g14f` top-down;
   - `g14g` in the fog;
+  - `g14h`–`g14i` with quarters: every kind built up round the capital, every yard alone
+    round a walled town;
+  - `g14j`–`g14k` castles and star forts, whole and breached;
+  - `g14l` Forts, one held;
+  - `g14m` the same cities in each era, close up on an unwalled capital;
 - the skirmish views:
   - `g15` with borders, improvements, the movement range and threat;
   - `g15b` close up on the front;

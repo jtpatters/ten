@@ -36,19 +36,26 @@ import MapGen
             let r = rival.rawValue
             b.players[r].gold += 537 + 11 * r
             // Research: another target, more progress, one known tech swapped for an unknown one
-            // (same count: the score is public).
+            // (same count: the score is public; same era: its cities show the era it is in,
+            // `GameState.styleEra(of:)`).
             let options = a.view(for: rival).researchOptions()
             if let other = options.last(where: { $0.available && !$0.researching }) {
                 b.players[r].researching = other.tech
                 b.players[r].researchTarget = other.tech
             }
             b.players[r].researchProgress += 9
-            let known = a.players[r].knownTechs
-            if let drop = known.last, let add = rules.techs.map(\.id).first(where: { !known.contains($0) }) {
-                b.players[r].knownTechs = (known.filter { $0 != drop } + [add]).sorted()
-                if b.players[r].researching == add {
-                    b.players[r].researching = nil
-                    b.players[r].researchTarget = nil
+            let known = a.players[r].knownTechs, era = a.styleEra(of: rival)
+            swap: for drop in known.reversed() {
+                for add in rules.techs.map(\.id) where !known.contains(add) {
+                    var trial = b
+                    trial.players[r].knownTechs = (known.filter { $0 != drop } + [add]).sorted()
+                    guard trial.styleEra(of: rival) == era else { continue }
+                    b.players[r].knownTechs = trial.players[r].knownTechs
+                    if b.players[r].researching == add {
+                        b.players[r].researching = nil
+                        b.players[r].researchTarget = nil
+                    }
+                    break swap
                 }
             }
             // Everything explored: the viewer cannot tell.
