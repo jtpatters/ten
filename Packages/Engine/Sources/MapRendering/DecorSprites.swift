@@ -41,8 +41,9 @@ enum DecorSprite: SpriteSet {
     case mine(Int)
     case spoil(Int)
     case animal(AnimalKind, Int)
-    /// A resource's icon on a little post (M2 §3.1), shown only while the viewer knows the
-    /// tile's resource (`DecorFlags.resource`).
+    /// A resource's art (M2 §3.1): the thing itself, painted small (sheaves of wheat, a
+    /// leaping fish, ore boulders), shown only while the viewer knows the tile's resource
+    /// (`DecorFlags.resource`).
     case resource(Resource)
     /// An M2 improvement's prop (M2 §4.1, placeholder art): quarry, plantation, camp, fishing
     /// boats or lumber mill, shown only on tiles that have it.
@@ -101,8 +102,8 @@ enum DecorSprite: SpriteSet {
     var cellSize: Int {
         switch self {
         case .peak, .mesas, .hills: 256
-        case .shoulder, .knolls, .tree, .mine: 128
-        case .plant, .rock, .snow, .spoil, .animal, .resource, .improvement: 64
+        case .shoulder, .knolls, .tree, .mine, .resource: 128
+        case .plant, .rock, .snow, .spoil, .animal, .improvement: 64
         }
     }
 
@@ -121,7 +122,7 @@ enum DecorSprite: SpriteSet {
         case let .mine(v): [.mine(v)]
         case let .spoil(v): [.spoil(v)]
         case let .animal(k, v): [.animal(k, v)]
-        case let .resource(r): [.resourceIcon(r)]
+        case let .resource(r): [.resource(r)]
         case let .improvement(kind): [.improvementProp(kind)]
         }
     }
@@ -143,7 +144,7 @@ enum DecorArt: Hashable {
     case spoil(Int)
     /// An animal facing west (0) or east (1).
     case animal(DecorSprite.AnimalKind, Int)
-    case resourceIcon(Resource)
+    case resource(Resource)
     case improvementProp(Improvement)
 
     var cell: DecorSprite {
@@ -160,7 +161,7 @@ enum DecorArt: Hashable {
         case let .mine(v): .mine(v)
         case let .spoil(v): .spoil(v)
         case let .animal(k, v): .animal(k, v)
-        case let .resourceIcon(r): .resource(r)
+        case let .resource(r): .resource(r)
         case let .improvementProp(kind): .improvement(kind)
         }
     }
@@ -189,7 +190,7 @@ enum DecorArt: Hashable {
         case let .mine(v): 0x4A0 + v
         case let .spoil(v): 0x4B0 + v
         case let .animal(k, v): 0x4C0 + k.rawValue * 2 + v
-        case let .resourceIcon(r): 0x4D0 + Int(r.rawValue)
+        case let .resource(r): 0x4D0 + Int(r.rawValue)
         case let .improvementProp(kind): 0x4F0 + Int(kind.rawValue)
         }
     }
@@ -227,7 +228,7 @@ enum DecorArt: Hashable {
         case .mine: return (1.3, CGPoint(x: 0.65, y: 0.12))
         case .spoil: return (1.5, CGPoint(x: 0.75, y: 0.18))
         case .animal: return (1.4, CGPoint(x: 0.7, y: 0.14))
-        case .resourceIcon: return (1.0, CGPoint(x: 0.5, y: 0.04))
+        case .resource: return (1.3, CGPoint(x: 0.65, y: 0.1))
         case .improvementProp: return (1.4, CGPoint(x: 0.7, y: 0.12))
         }
     }
@@ -470,7 +471,7 @@ extension DecorArt {
         case let .mine(v): DecorSprite.mineEntrance(c, variant: v)
         case let .spoil(v): DecorSprite.spoilHeap(c, variant: v)
         case let .animal(k, v): DecorSprite.animal(c, kind: k, east: v == 1)
-        case let .resourceIcon(r): DecorSprite.resourceIcon(c, r)
+        case let .resource(r): DecorSprite.resource(c, r)
         case let .improvementProp(kind): DecorSprite.improvementProp(c, kind)
         }
         ctx.restoreGState()
@@ -3088,45 +3089,864 @@ extension DecorSprite {
     }
 }
 
-// MARK: - Resources and M2 improvements (placeholder art)
+// MARK: - Resources
 
 extension DecorSprite {
-    /// A resource's icon: its two-letter name on a cream disc ringed in its kind's colour
-    /// (bonus green, luxury violet, strategic rust), on a short post.
-    fileprivate static func resourceIcon(_ c: Canvas, _ r: Resource) {
-        let ring: Tone = switch r {
-        case .horses, .iron: Tone(0.70, 0.30, 0.18)
-        case .wine, .silk, .spices, .incense, .ivory, .furs, .salt, .pearls: Tone(0.50, 0.32, 0.64)
-        default: Tone(0.32, 0.56, 0.26)
+    /// A resource's art (M2 §3.1): the thing itself, painted small on the tile's south-west so
+    /// a glance tells wheat from iron. Each is a little vignette in the house style (ART.md):
+    /// lit from the upper left, a warm-dark outline, a contact shadow on land and ripples on
+    /// water. Animals face west (their light stays on the upper left) and are never mirrored.
+    /// Painter space is `DecorArt.resource`'s: 1.3 wide, the foot at (0.65, 0.1).
+    fileprivate static func resource(_ c: Canvas, _ r: Resource) {
+        switch r {
+        case .wheat: wheat(c)
+        case .rice: rice(c)
+        case .cattle: herd(c, .cow, [(0.2, 0.08, 0.58, false), (-0.12, 0, 0.66, false)])
+        case .sheep: herd(c, .sheep, [(-0.27, 0.1, 0.48, false), (0.25, 0.08, 0.5, true), (-0.02, -0.02, 0.54, false)])
+        case .deer: deer(c)
+        case .stone: stone(c)
+        case .fish: fish(c)
+        case .bananas: bananas(c)
+        case .wine: vines(c)
+        case .silk: silk(c)
+        case .spices: spices(c)
+        case .incense: incense(c)
+        case .ivory: elephant(c)
+        case .furs: furs(c)
+        case .salt: salt(c)
+        case .pearls: oyster(c)
+        case .horses: horses(c)
+        case .iron: iron(c)
+        case .niter: niter(c)
         }
-        let ink = Tone(0.16, 0.12, 0.10), mid = CGPoint(x: 0.5, y: 0.56)
-        c.contactShadow(c.foot, width: 0.4, height: 0.1, alpha: 0.35)
-        c.fill(CGPath(rect: CGRect(x: 0.47, y: c.foot.y, width: 0.06, height: 0.2), transform: nil), Tone(0.42, 0.30, 0.20))
-        func disc(_ radius: CGFloat) -> CGPath {
-            CGPath(ellipseIn: CGRect(x: mid.x - radius, y: mid.y - radius, width: 2 * radius, height: 2 * radius), transform: nil)
-        }
-        c.fill(disc(0.4), ink)
-        c.fill(disc(0.36), ring)
-        c.fill(disc(0.29), Tone(0.98, 0.94, 0.84))
-        let name = String(describing: r)
-        let letters = String(name.prefix(1)).uppercased() + String(name.dropFirst().prefix(1))
-        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 100, nil)
-        let text = NSAttributedString(string: letters, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink.cg(1),
-        ])
-        let line = CTLineCreateWithAttributedString(text)
-        let box = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        let k = min(0.3 / max(box.height, 1), 0.44 / max(box.width, 1))
-        c.ctx.saveGState()
-        c.ctx.translateBy(x: mid.x, y: mid.y)
-        c.ctx.scaleBy(x: k, y: k)
-        c.ctx.textMatrix = .identity
-        c.ctx.textPosition = CGPoint(x: -box.midX, y: -box.midY)
-        CTLineDraw(line, c.ctx)
-        c.ctx.restoreGState()
     }
 
+    // MARK: Resource painting helpers
+
+    fileprivate static func ovalPath(_ p: CGPoint, _ rx: CGFloat, _ ry: CGFloat) -> CGPath {
+        CGPath(ellipseIn: CGRect(x: p.x - rx, y: p.y - ry, width: 2 * rx, height: 2 * ry), transform: nil)
+    }
+
+    /// Fills `path` in `tone`, lit toward its upper left and shaded toward its lower right.
+    fileprivate static func modeled(_ c: Canvas, _ path: CGPath, _ tone: Tone, lit: CGFloat = 0.8, shade: CGFloat = 1) {
+        let b = path.boundingBoxOfPath
+        c.linear(path, [(tone.lit(lit), 1), (tone, 1), (tone.shade(shade), 1)],
+                 from: CGPoint(x: b.minX + b.width * 0.15, y: b.maxY - b.height * 0.1), to: CGPoint(x: b.maxX - b.width * 0.1, y: b.minY))
+    }
+
+    /// `n + 1` points along the quadratic curve from `a` to `b` bent toward `ctl`.
+    fileprivate static func curvePoints(_ a: CGPoint, _ ctl: CGPoint, _ b: CGPoint, _ n: Int = 16) -> [CGPoint] {
+        (0...n).map { k in
+            let t = CGFloat(k) / CGFloat(n), u = 1 - t
+            return CGPoint(x: u * u * a.x + 2 * u * t * ctl.x + t * t * b.x, y: u * u * a.y + 2 * u * t * ctl.y + t * t * b.y)
+        }
+    }
+
+    /// A band along `spine`, `half(t)` wide on each side (t from 0 at the first point to 1).
+    fileprivate static func band(_ spine: [CGPoint], _ half: (CGFloat) -> CGFloat) -> CGMutablePath {
+        var left: [CGPoint] = [], right: [CGPoint] = []
+        let n = spine.count
+        for i in 0..<n {
+            let a = spine[max(i - 1, 0)], b = spine[min(i + 1, n - 1)]
+            let len = max(hypot(b.x - a.x, b.y - a.y), 1e-5)
+            let nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len, w = max(half(CGFloat(i) / CGFloat(n - 1)), 0.002)
+            left.append(CGPoint(x: spine[i].x + nx * w, y: spine[i].y + ny * w))
+            right.append(CGPoint(x: spine[i].x - nx * w, y: spine[i].y - ny * w))
+        }
+        return smoothClosed(left + right.reversed())
+    }
+
+    /// An angular lump of rock on a flat base: a jittered dome of facets.
+    fileprivate static func lump(_ c: Canvas, _ p: CGPoint, _ rx: CGFloat, _ ry: CGFloat) -> (path: CGMutablePath, top: [CGPoint]) {
+        var top: [CGPoint] = []
+        let n = 7
+        for k in 0..<n {
+            let t = CGFloat.pi * CGFloat(k) / CGFloat(n - 1), w = 1 + c.f(-0.14, 0.12)
+            top.append(CGPoint(x: p.x + cos(t) * rx * (k == 0 || k == n - 1 ? 1 : w), y: p.y + sin(t) * ry * w))
+        }
+        return (polygon(top + [CGPoint(x: p.x - rx * 0.9, y: p.y - 0.01), CGPoint(x: p.x + rx * 0.9, y: p.y - 0.01)]), top)
+    }
+
+    /// Paints a `lump`: modeled, with a lit facet on its upper left and a shaded one on its right.
+    fileprivate static func paintLump(_ c: Canvas, _ lump: (path: CGMutablePath, top: [CGPoint]), _ tone: Tone) {
+        let (path, top) = lump
+        modeled(c, path, tone, lit: 0.6, shade: 0.9)
+        let b = path.boundingBoxOfPath, mid = CGPoint(x: b.midX + b.width * 0.05, y: b.minY + b.height * 0.45)
+        c.clip(path) {
+            c.fill(polygon([top[3], top[4], top[5], CGPoint(x: mid.x - b.width * 0.12, y: mid.y), mid]), tone.lit(1.1), 0.55)
+            c.fill(polygon([top[0], top[1], top[2], mid, CGPoint(x: mid.x + b.width * 0.08, y: b.minY)]), tone.shade(1.2), 0.5)
+        }
+    }
+
+    /// Ripples spreading on water around `p`, with a darker ring of disturbed water inside.
+    fileprivate static func ripples(_ c: Canvas, at p: CGPoint, width: CGFloat) {
+        c.fill(ovalPath(p, width * 0.5, width * 0.12), Tone(0.10, 0.18, 0.28), 0.22)
+        let rings = Marks(2)
+        rings.paths[0].addEllipse(in: CGRect(x: p.x - width * 0.32, y: p.y - width * 0.075, width: width * 0.64, height: width * 0.15))
+        rings.paths[1].addEllipse(in: CGRect(x: p.x - width * 0.5, y: p.y - width * 0.12, width: width, height: width * 0.24))
+        rings.stroke(c, [Tone(0.92, 0.94, 0.90), Tone(0.92, 0.94, 0.90)], alphas: [0.7, 0.4], width: 0.022)
+    }
+
+    // MARK: Bonus resources
+
+    /// Grazing animals from the pasture herd's painter, each in its own small canvas, listed
+    /// back to front: (x and y from the foot, height, painted facing east).
+    fileprivate static func herd(_ c: Canvas, _ kind: AnimalKind, _ animals: [(dx: CGFloat, dy: CGFloat, h: CGFloat, east: Bool)]) {
+        for (k, a) in animals.enumerated() {
+            let foot = CGPoint(x: c.foot.x + a.dx, y: c.foot.y + a.dy)
+            let shape = DecorArt.animal(kind, a.east ? 1 : 0).shape
+            let rect = CGRect(x: foot.x - shape.foot.x * a.h, y: foot.y - shape.foot.y * a.h, width: shape.aspect * a.h, height: a.h)
+            c.ctx.saveGState()
+            animal(Canvas(ctx: c.ctx, rect: rect, aspect: shape.aspect, foot: shape.foot, seed: UInt64(0x5E00 + 16 * kind.rawValue + k)),
+                   kind: kind, east: a.east)
+            c.ctx.restoreGState()
+        }
+    }
+
+    /// Three sheaves of wheat stood on end in a stook.
+    fileprivate static func wheat(_ c: Canvas) {
+        let foot = c.foot
+        let straw = Tone(0.86, 0.70, 0.38), tie = Tone(0.50, 0.36, 0.20)
+        c.contactShadow(foot, width: 1.15, height: 0.18, alpha: 0.4)
+        for (dx, dy, k) in [(-0.3, 0.09, 0.8), (0.3, 0.08, 0.84), (0.0, 0.0, 1.0)] as [(CGFloat, CGFloat, CGFloat)] {
+            sheaf(c, at: CGPoint(x: foot.x + dx + c.f(-0.02, 0.02), y: foot.y + dy), scale: k, straw: straw, tie: tie)
+        }
+    }
+
+    /// A sheaf: stalks splayed at the foot, tied at the waist, the ears fanning out on top.
+    fileprivate static func sheaf(_ c: Canvas, at p: CGPoint, scale k: CGFloat, straw: Tone, tie: Tone) {
+        let base = 0.17 * k, waist = 0.065 * k, crown = 0.2 * k, height = 0.8 * k, waistY = 0.32 * k
+        func q(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: p.x + x, y: p.y + y) }
+        let path = CGMutablePath()
+        path.move(to: q(-base, 0))
+        path.addQuadCurve(to: q(-waist, waistY), control: q(-base * 0.45, waistY * 0.45))
+        path.addQuadCurve(to: q(-crown, height * 0.84), control: q(-waist * 1.3, height * 0.66))
+        path.addQuadCurve(to: q(crown, height * 0.84), control: q(0, height * 1.1))
+        path.addQuadCurve(to: q(waist, waistY), control: q(waist * 1.3, height * 0.66))
+        path.addQuadCurve(to: q(base, 0), control: q(base * 0.45, waistY * 0.45))
+        path.closeSubpath()
+        c.fadeBase(p.y - 0.03, p.y + 0.03) {
+            c.outline([path], width: 0.03)
+            modeled(c, path, straw)
+            c.clip(path) {
+                let stalks = Marks(2)
+                for i in 0..<7 {
+                    let t = CGFloat(i) / 6 - 0.5
+                    stalks.line(i % 2, q(t * base * 1.8, 0), q(t * waist * 1.4, waistY))
+                    stalks.line(i % 2, q(t * waist * 1.4, waistY), q(t * crown * 1.7, height * 0.78))
+                }
+                stalks.stroke(c, [straw.shade(1.0), straw.lit(0.9)], alpha: 0.3, width: 0.016)
+                let ears = Marks(2)
+                for i in 0..<9 {
+                    let t = CGFloat(i) / 8 - 0.5
+                    ears.dab(t < 0.1 ? 0 : 1, q(t * crown * 1.8, height * (0.8 + 0.12 * (1 - 4 * t * t))), 0.032 * k, 0.055 * k)
+                }
+                ears.fill(c, [straw.lit(1.1), straw.mix(Tone(0.66, 0.46, 0.22), 0.5)], alpha: 0.85)
+            }
+            c.fill(CGPath(rect: CGRect(x: p.x - waist * 1.3, y: p.y + waistY - 0.025 * k, width: waist * 2.6, height: 0.05 * k), transform: nil), tie)
+        }
+    }
+
+    /// A flooded paddy in its earth bank, three rows of bright seedlings standing in the water.
+    fileprivate static func rice(_ c: Canvas) {
+        let foot = c.foot, mid = CGPoint(x: foot.x, y: foot.y + 0.13)
+        let water = Tone(0.44, 0.56, 0.58), bank = Tone(0.54, 0.45, 0.32), leaf = Tone(0.52, 0.68, 0.28)
+        let dyke = c.blob(mid, 0.6, 0.19, lobes: 10, wobble: 0.04)
+        let pool = c.blob(CGPoint(x: mid.x + 0.01, y: mid.y + 0.01), 0.5, 0.13, lobes: 10, wobble: 0.05)
+        c.contactShadow(foot, width: 1.2, height: 0.14, alpha: 0.3)
+        c.outline([dyke], width: 0.03, alpha: 0.4)
+        modeled(c, dyke, bank)
+        c.fill(pool, water)
+        c.clip(pool) {
+            c.sweep([(water.lit(0.9), 1), (water, 1), (water.shade(0.6), 1)],
+                    from: CGPoint(x: mid.x - 0.4, y: mid.y + 0.14), to: CGPoint(x: mid.x + 0.4, y: mid.y - 0.12))
+            let glints = Marks(1)
+            for _ in 0..<6 {
+                let x = mid.x + c.f(-0.42, 0.42), y = mid.y + c.f(-0.1, 0.1)
+                glints.line(0, CGPoint(x: x, y: y), CGPoint(x: x + c.f(0.06, 0.12), y: y))
+            }
+            glints.stroke(c, [Tone(0.92, 0.92, 0.86)], alpha: 0.5, width: 0.014)
+        }
+        for row in 0..<3 {
+            let y = mid.y + 0.06 - CGFloat(row) * 0.065, k: CGFloat = 0.85 + 0.075 * CGFloat(row)
+            let span: CGFloat = row == 1 ? 0.8 : 0.66
+            let blades = Marks(3)
+            for i in 0..<5 {
+                let x = mid.x + (CGFloat(i) / 4 - 0.5) * span + (row == 1 ? 0.0 : 0.04) + c.f(-0.015, 0.015)
+                for j in 0..<5 {
+                    let lean = (CGFloat(j) - 2) * 0.03 + c.f(-0.008, 0.008)
+                    let tip = CGPoint(x: x + lean * 1.6 + 0.01, y: y + c.f(0.16, 0.22) * k)
+                    blades.curve(j < 2 ? 2 : (j == 4 ? 0 : 1), CGPoint(x: x + lean * 0.2, y: y), CGPoint(x: x + lean * 0.4, y: y + 0.11 * k), tip)
+                }
+            }
+            blades.stroke(c, [.ink, .ink, .ink], alpha: 0.35, width: 0.042)
+            blades.stroke(c, [leaf.shade(0.8), leaf, leaf.lit(1)], width: 0.022)
+        }
+    }
+
+    /// A red deer stag, head up under a spread of antlers.
+    fileprivate static func deer(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let coat = Tone(0.64, 0.42, 0.24), dark = Tone(0.30, 0.20, 0.14), antler = Tone(0.82, 0.72, 0.56)
+        c.contactShadow(p(0.02, 0), width: 0.85, height: 0.16, alpha: 0.45)
+        let legs = Marks(1)
+        for (x, lean) in [(-0.16, -0.03), (-0.09, 0.01), (0.13, -0.01), (0.2, 0.03)] as [(CGFloat, CGFloat)] {
+            legs.curve(0, p(x, 0.3), p(x + lean, 0.15), p(x + lean * 0.5, 0.01))
+        }
+        let body = CGPath(roundedRect: CGRect(x: foot.x - 0.23, y: foot.y + 0.26, width: 0.48, height: 0.2), cornerWidth: 0.09, cornerHeight: 0.09, transform: nil)
+        let neck = polygon([p(-0.19, 0.42), p(-0.29, 0.6), p(-0.19, 0.64), p(-0.06, 0.44)])
+        let head = ovalPath(p(-0.25, 0.62), 0.075, 0.055)
+        let muzzle = ovalPath(p(-0.33, 0.595), 0.05, 0.034)
+        let ear = ovalPath(p(-0.17, 0.665), 0.045, 0.022)
+        let tines = Marks(1)
+        tines.curve(0, p(-0.23, 0.66), p(-0.21, 0.78), p(-0.12, 0.86))
+        tines.curve(0, p(-0.27, 0.66), p(-0.34, 0.76), p(-0.31, 0.86))
+        tines.line(0, p(-0.215, 0.75), p(-0.27, 0.8))
+        tines.line(0, p(-0.17, 0.83), p(-0.19, 0.89))
+        tines.line(0, p(-0.33, 0.78), p(-0.4, 0.8))
+        let tail = ovalPath(p(0.25, 0.42), 0.04, 0.05)
+        c.fadeBase(foot.y - 0.03, foot.y + 0.03) {
+            c.layer(alpha: 0.45) {
+                legs.stroke(c, [.ink], width: 0.075)
+                tines.stroke(c, [.ink], width: 0.055)
+                for path in [body, neck, head, muzzle, ear, tail] { c.ctx.addPath(path) }
+                c.ctx.setStrokeColor(Tone.ink.cg())
+                c.ctx.setLineWidth(0.06)
+                c.ctx.strokePath()
+            }
+            legs.stroke(c, [dark], width: 0.04)
+            c.fill(tail, Tone(0.92, 0.88, 0.78))
+            modeled(c, neck, coat.shade(0.2))
+            modeled(c, body, coat)
+            c.clip(body) { c.fill(CGPath(rect: CGRect(x: foot.x - 0.3, y: foot.y + 0.2, width: 0.6, height: 0.1), transform: nil), Tone(0.86, 0.76, 0.60), 0.5) }
+            c.fill(ear, coat.shade(0.5))
+            modeled(c, head, coat)
+            c.fill(muzzle, coat.shade(0.7))
+            c.fill(ovalPath(p(-0.375, 0.6), 0.014, 0.012), .ink)
+            c.fill(ovalPath(p(-0.26, 0.635), 0.012, 0.012), .ink)
+            tines.stroke(c, [antler], width: 0.026)
+        }
+    }
+
+    /// A pale outcrop of bedded stone, with two blocks already cut from it in front.
+    fileprivate static func stone(_ c: Canvas) {
+        let foot = c.foot, rock = Tone(0.76, 0.73, 0.66)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        c.contactShadow(p(0, 0.02), width: 1.15, height: 0.2, alpha: 0.42)
+        let crag = polygon([p(-0.46, 0.04), p(-0.43, 0.32), p(-0.3, 0.5), p(-0.12, 0.58), p(0.05, 0.62), p(0.2, 0.52),
+                            p(0.34, 0.4), p(0.44, 0.18), p(0.46, 0.04)])
+        c.outline([crag], width: 0.03)
+        modeled(c, crag, rock, lit: 0.7, shade: 1.1)
+        c.clip(crag) {
+            let beds = Marks(2)
+            for (k, y) in [0.16, 0.28, 0.4, 0.52].enumerated() {
+                var x = foot.x - 0.5
+                while x < foot.x + 0.5 {
+                    let len = c.f(0.1, 0.22)
+                    beds.line(k % 2, CGPoint(x: x, y: foot.y + y + c.f(-0.01, 0.01)), CGPoint(x: x + len, y: foot.y + y + c.f(-0.015, 0.015)))
+                    x += len + c.f(0.02, 0.06)
+                }
+            }
+            beds.stroke(c, [rock.shade(1.6), rock.shade(1.2)], alpha: 0.35, width: 0.018)
+            c.fill(polygon([p(-0.3, 0.5), p(-0.12, 0.58), p(0.05, 0.62), p(-0.02, 0.5), p(-0.2, 0.44)]), rock.lit(1.2), 0.6)
+            c.fill(polygon([p(0.2, 0.52), p(0.34, 0.4), p(0.44, 0.18), p(0.46, 0.04), p(0.26, 0.04), p(0.18, 0.3)]), rock.shade(1.1), 0.45)
+        }
+        /// A squared block seen from the south-west: front, lit top and shaded east side.
+        func block(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ d: CGFloat) {
+            let front = polygon([p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)])
+            let top = polygon([p(x, y + h), p(x + w, y + h), p(x + w + d, y + h + d * 0.55), p(x + d, y + h + d * 0.55)])
+            let side = polygon([p(x + w, y), p(x + w + d, y + d * 0.55), p(x + w + d, y + h + d * 0.55), p(x + w, y + h)])
+            c.outline([front, top, side], width: 0.028)
+            modeled(c, front, rock, lit: 0.4, shade: 0.5)
+            c.fill(top, rock.lit(1.3))
+            c.fill(side, rock.shade(1.2))
+            let chisel = Marks(1)
+            for _ in 0..<3 {
+                let cx = foot.x + x + c.f(0.04, w - 0.04), cy = foot.y + y + c.f(0.03, h - 0.03)
+                chisel.line(0, CGPoint(x: cx, y: cy), CGPoint(x: cx + 0.03, y: cy + 0.02))
+            }
+            chisel.stroke(c, [rock.shade(1.4)], alpha: 0.3, width: 0.014)
+        }
+        block(-0.38, -0.04, 0.26, 0.15, 0.08)
+        block(0.06, -0.06, 0.28, 0.17, 0.09)
+    }
+
+    /// A trout leaping from the water, arched over its splash, its forked tail clear of it.
+    fileprivate static func fish(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        ripples(c, at: p(-0.22, 0.06), width: 0.72)
+        let back = Tone(0.34, 0.44, 0.40), belly = Tone(0.90, 0.86, 0.76), foam = Tone(0.94, 0.95, 0.92)
+        let spine = curvePoints(p(-0.24, 0.3), p(-0.02, 0.86), p(0.3, 0.36), 20)
+        let body = band(spine) { t in 0.03 + 0.085 * pow(sin(.pi * 0.8 * t), 0.8) }
+        let tail = spine[0], d0 = CGPoint(x: spine[0].x - spine[2].x, y: spine[0].y - spine[2].y)
+        let dl = max(hypot(d0.x, d0.y), 1e-5), d = CGPoint(x: d0.x / dl, y: d0.y / dl), n = CGPoint(x: -d.y, y: d.x)
+        func q(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
+            CGPoint(x: tail.x + d.x * along + n.x * across, y: tail.y + d.y * along + n.y * across)
+        }
+        let fin = smoothClosed([q(-0.02, 0.025), q(0.1, 0.07), q(0.19, 0.13), q(0.12, 0.0), q(0.19, -0.13), q(0.1, -0.07), q(-0.02, -0.025)])
+        let ridge = spine[11]
+        let dorsal = smoothClosed([CGPoint(x: spine[9].x - 0.02, y: spine[9].y + 0.08), CGPoint(x: ridge.x - 0.03, y: ridge.y + 0.15),
+                                   CGPoint(x: ridge.x + 0.04, y: ridge.y + 0.1), CGPoint(x: spine[13].x, y: spine[13].y + 0.07)])
+        let drops = Marks(1)
+        for _ in 0..<7 { drops.dab(0, p(-0.22 + c.f(-0.16, 0.16), c.f(0.1, 0.26)), 0.022, 0.026) }
+        drops.dab(0, p(0.36, 0.26), 0.02, 0.024)
+        c.outline([body, fin, dorsal], width: 0.03)
+        c.fill(fin, back.shade(0.3))
+        c.clip(fin) {
+            let rays = Marks(1)
+            for k in -2...2 { rays.line(0, q(0.02, 0), q(0.17, CGFloat(k) * 0.05)) }
+            rays.stroke(c, [back.lit(0.8)], alpha: 0.3, width: 0.012)
+        }
+        c.fill(dorsal, back.shade(0.2))
+        c.fill(body, belly)
+        c.clip(body) {
+            c.sweep([(back.lit(0.5), 1), (back, 1), (back.mix(belly, 0.55), 1), (belly, 1)], from: p(-0.02, 0.74), to: p(0.04, 0.44))
+            let spots = Marks(1)
+            for k in stride(from: 3, to: 17, by: 2) {
+                let a = spine[k]
+                spots.dab(0, CGPoint(x: a.x + c.f(-0.02, 0.02), y: a.y + c.f(0.02, 0.06)), 0.013, 0.013)
+            }
+            spots.fill(c, [Tone(0.20, 0.22, 0.20)], alpha: 0.55)
+            c.fill(ovalPath(spine[19], 0.05, 0.03), Tone(0.70, 0.52, 0.46), 0.35)
+        }
+        let lateral = Marks(1)
+        for k in 3..<18 { lateral.line(0, spine[k], spine[k + 1]) }
+        lateral.stroke(c, [Tone(0.78, 0.50, 0.50)], alpha: 0.4, width: 0.016)
+        let eye = CGPoint(x: spine[18].x - 0.02, y: spine[18].y + 0.03)
+        c.fill(ovalPath(eye, 0.022, 0.022), Tone(0.94, 0.90, 0.80))
+        c.fill(ovalPath(eye, 0.012, 0.012), .ink)
+        drops.fill(c, [foam], alpha: 0.85)
+    }
+
+    /// A banana plant: broad arching leaves over a short stem, a hanging bunch of fruit.
+    fileprivate static func bananas(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let leaf = Tone(0.34, 0.56, 0.24), stem = Tone(0.46, 0.50, 0.30), fruit = Tone(0.86, 0.74, 0.34)
+        c.contactShadow(foot, width: 0.9, height: 0.16, alpha: 0.42)
+        let crown = p(-0.04, 0.5)
+        let trunk = polygon([p(-0.1, 0.0), p(-0.07, 0.52), p(-0.01, 0.52), p(0.02, 0.0)])
+        func frond(_ tip: CGPoint, _ ctl: CGPoint, _ w: CGFloat) -> (CGMutablePath, [CGPoint]) {
+            let spine = curvePoints(crown, ctl, tip, 14)
+            return (band(spine) { t in w * pow(sin(.pi * min(t * 1.1, 1)), 0.7) }, spine)
+        }
+        let backs = [frond(p(-0.22, 0.86), p(-0.16, 0.76), 0.06), frond(p(0.16, 0.88), p(0.06, 0.82), 0.06)]
+        let fronts = [frond(p(-0.46, 0.4), p(-0.28, 0.84), 0.08), frond(p(0.42, 0.44), p(0.22, 0.84), 0.075)]
+        let stalk = Marks(1)
+        stalk.curve(0, p(-0.02, 0.5), p(0.1, 0.46), p(0.12, 0.3))
+        var fingers: [CGPath] = []
+        for (row, y) in [0.42, 0.35, 0.28].enumerated() {
+            let count = 4 - (row == 2 ? 1 : 0)
+            for i in 0..<count {
+                let x = 0.12 + (CGFloat(i) - CGFloat(count - 1) / 2) * 0.045
+                let base = p(x, y), splay = (CGFloat(i) - CGFloat(count - 1) / 2) * 0.03
+                fingers.append(band(curvePoints(base, p(x + splay - 0.03, y + 0.04), p(x + splay * 1.6 - 0.01, y + 0.1), 6)) { t in 0.024 * pow(sin(.pi * (0.2 + 0.7 * t)), 0.5) })
+            }
+        }
+        let bud = ovalPath(p(0.13, 0.19), 0.032, 0.05)
+        c.fadeBase(foot.y - 0.03, foot.y + 0.03) {
+            c.outline([trunk, bud] + backs.map(\.0) + fronts.map(\.0) + fingers, width: 0.03)
+            for (path, spine) in backs {
+                modeled(c, path, leaf.shade(0.4))
+                let rib = Marks(1)
+                for k in 0..<(spine.count - 1) { rib.line(0, spine[k], spine[k + 1]) }
+                rib.stroke(c, [leaf.lit(1)], alpha: 0.3, width: 0.012)
+            }
+            modeled(c, trunk, stem)
+            for (path, spine) in fronts {
+                modeled(c, path, leaf)
+                let rib = Marks(1)
+                for k in 0..<(spine.count - 1) { rib.line(0, spine[k], spine[k + 1]) }
+                rib.stroke(c, [leaf.lit(1.2)], alpha: 0.3, width: 0.012)
+            }
+            stalk.stroke(c, [stem.shade(0.6)], width: 0.024)
+            c.fill(bud, Tone(0.46, 0.22, 0.28))
+            for f in fingers { modeled(c, f, fruit, lit: 0.6, shade: 0.8) }
+        }
+    }
+
+    // MARK: Luxury resources
+
+    /// Two grapevines on stakes, a wire between them, dark bunches under the leaves.
+    fileprivate static func vines(_ c: Canvas) {
+        let foot = c.foot
+        let wood = Tone(0.50, 0.36, 0.22), leaf = Tone(0.40, 0.54, 0.22), grape = Tone(0.36, 0.20, 0.40)
+        c.contactShadow(foot, width: 1.15, height: 0.16, alpha: 0.38)
+        let wire = Marks(1)
+        wire.line(0, CGPoint(x: foot.x - 0.3, y: foot.y + 0.58), CGPoint(x: foot.x + 0.24, y: foot.y + 0.52))
+        wire.stroke(c, [Tone(0.3, 0.24, 0.2)], alpha: 0.5, width: 0.012)
+        for (dx, dy, k) in [(-0.27, 0.08, 0.86), (0.22, 0.0, 1.0)] as [(CGFloat, CGFloat, CGFloat)] {
+            let b = CGPoint(x: foot.x + dx, y: foot.y + dy)
+            func q(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: b.x + x * k, y: b.y + y * k) }
+            let stake = polygon([q(0.06, 0), q(0.09, 0), q(0.085, 0.7), q(0.065, 0.72)])
+            let trunk = Marks(1)
+            trunk.curve(0, q(0, 0), q(-0.04, 0.22), q(0.01, 0.42))
+            var clumps: [(p: CGPoint, r: CGFloat)] = []
+            for (x, y) in [(-0.14, 0.5), (0.0, 0.6), (0.14, 0.52), (-0.06, 0.42), (0.09, 0.4)] as [(CGFloat, CGFloat)] {
+                clumps.append((q(x + c.f(-0.02, 0.02), y + c.f(-0.02, 0.02)), 0.1 * k))
+            }
+            let leaves = clumps.map { c.blob($0.p, $0.r, $0.r * 0.85, lobes: 6, wobble: 0.18) as CGPath }
+            let grapes = Marks(2)
+            for (cx, cy) in [(-0.1, 0.36), (0.12, 0.33)] as [(CGFloat, CGFloat)] {
+                for (row, n) in [3, 3, 2, 1].enumerated() {
+                    for i in 0..<n {
+                        let g = q(cx + (CGFloat(i) - CGFloat(n - 1) / 2) * 0.05, cy - CGFloat(row) * 0.045)
+                        grapes.dab(0, g, 0.03 * k, 0.03 * k)
+                        grapes.dab(1, CGPoint(x: g.x - 0.01 * k, y: g.y + 0.01 * k), 0.011 * k, 0.011 * k)
+                    }
+                }
+            }
+            c.fadeBase(b.y - 0.03, b.y + 0.03) {
+                c.outline([stake] + leaves + [grapes.paths[0]], width: 0.028)
+                c.layer(alpha: 0.45) { trunk.stroke(c, [.ink], width: 0.06) }
+                modeled(c, stake, wood)
+                trunk.stroke(c, [wood.shade(0.8)], width: 0.032)
+                canopy(c, clumps, center: q(0, 0.5), size: 0.3 * k, leaf: leaf, dab: 0.035)
+                grapes.fill(c, [grape, grape.lit(1.4)])
+            }
+        }
+    }
+
+    /// A mulberry bush hung with pale silk cocoons, a basket of gathered cocoons before it.
+    fileprivate static func silk(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let leaf = Tone(0.30, 0.48, 0.22), cocoon = Tone(0.95, 0.92, 0.82), wicker = Tone(0.66, 0.50, 0.30)
+        c.contactShadow(p(0.04, 0), width: 1.1, height: 0.18, alpha: 0.42)
+        var clumps: [(p: CGPoint, r: CGFloat)] = []
+        for (x, y, r) in [(-0.3, 0.24, 0.15), (-0.1, 0.22, 0.16), (0.12, 0.26, 0.15), (-0.22, 0.46, 0.15), (0.02, 0.5, 0.16), (-0.08, 0.68, 0.13)]
+            as [(CGFloat, CGFloat, CGFloat)] {
+            clumps.append((p(x + c.f(-0.02, 0.02), y + c.f(-0.02, 0.02)), r))
+        }
+        let mass = clumps.map { c.blob($0.p, $0.r, $0.r * 0.92, lobes: 7, wobble: 0.12) as CGPath }
+        var cocoons: [CGPath] = []
+        for (x, y) in [(-0.3, 0.32), (-0.12, 0.42), (0.06, 0.36), (-0.2, 0.58), (0.06, 0.6), (-0.04, 0.74), (0.16, 0.24)] as [(CGFloat, CGFloat)] {
+            cocoons.append(ovalPath(p(x, y), 0.04, 0.026))
+        }
+        c.fadeBase(foot.y - 0.04, foot.y + 0.04) {
+            c.outline(mass, width: 0.032, alpha: 0.42)
+            canopy(c, clumps, center: p(-0.08, 0.42), size: 0.5, leaf: leaf, dab: 0.04)
+            c.outline(cocoons, width: 0.02, alpha: 0.35)
+            for k in cocoons { modeled(c, k, cocoon, lit: 0.2, shade: 0.6) }
+        }
+        // The basket: a woven half-oval heaped with cocoons.
+        let rim = ovalPath(p(0.28, 0.2), 0.15, 0.045)
+        let basket = CGMutablePath()
+        basket.move(to: p(0.13, 0.2))
+        basket.addQuadCurve(to: p(0.28, -0.02), control: p(0.14, 0.0))
+        basket.addQuadCurve(to: p(0.43, 0.2), control: p(0.42, 0.0))
+        basket.closeSubpath()
+        let heap = Marks(2)
+        for (x, y) in [(0.2, 0.22), (0.26, 0.25), (0.33, 0.23), (0.38, 0.21), (0.24, 0.29), (0.31, 0.29)] as [(CGFloat, CGFloat)] {
+            heap.dab(0, p(x, y), 0.036, 0.024)
+            heap.dab(1, p(x - 0.01, y + 0.008), 0.016, 0.01)
+        }
+        c.outline([basket, rim, heap.paths[0]], width: 0.028)
+        modeled(c, basket, wicker)
+        c.clip(basket) {
+            let weave = Marks(1)
+            for k in 0..<5 { weave.line(0, p(0.12, 0.17 - CGFloat(k) * 0.04), p(0.44, 0.17 - CGFloat(k) * 0.04)) }
+            for k in 0..<7 { weave.line(0, p(0.15 + CGFloat(k) * 0.045, 0.2), p(0.17 + CGFloat(k) * 0.03, -0.02)) }
+            weave.stroke(c, [wicker.shade(1.2)], alpha: 0.35, width: 0.012)
+        }
+        c.fill(rim, wicker.shade(0.6))
+        heap.fill(c, [cocoon.shade(0.15), cocoon.lit(0.4)])
+    }
+
+    /// A sack of ground spice with its mouth rolled down, a bowl of a second spice beside it
+    /// and cinnamon sticks before them.
+    fileprivate static func spices(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let burlap = Tone(0.70, 0.58, 0.40), red = Tone(0.66, 0.28, 0.16), gold = Tone(0.74, 0.58, 0.26)
+        let clay = Tone(0.60, 0.40, 0.28), bark = Tone(0.54, 0.32, 0.18)
+        c.contactShadow(p(-0.02, 0.02), width: 1.15, height: 0.18, alpha: 0.42)
+        let sack = smoothClosed([p(-0.34, 0.02), p(-0.4, 0.2), p(-0.34, 0.4), p(-0.12, 0.44), p(0.08, 0.4), p(0.13, 0.2), p(0.07, 0.02), p(-0.14, -0.02)])
+        let cuff = c.blob(p(-0.13, 0.42), 0.23, 0.065, lobes: 8, wobble: 0.08)
+        let mound = CGMutablePath()
+        mound.move(to: p(-0.32, 0.44))
+        mound.addQuadCurve(to: p(0.06, 0.44), control: p(-0.14, 0.72))
+        mound.closeSubpath()
+        let bowl = CGMutablePath()
+        bowl.move(to: p(0.14, 0.2))
+        bowl.addQuadCurve(to: p(0.28, 0.0), control: p(0.15, 0.02))
+        bowl.addQuadCurve(to: p(0.42, 0.2), control: p(0.41, 0.02))
+        bowl.closeSubpath()
+        let bowlHeap = CGMutablePath()
+        bowlHeap.move(to: p(0.15, 0.21))
+        bowlHeap.addQuadCurve(to: p(0.41, 0.21), control: p(0.28, 0.4))
+        bowlHeap.closeSubpath()
+        let sticks = Marks(1)
+        for (x, y, len) in [(-0.22, -0.04, 0.3), (-0.18, -0.07, 0.28), (-0.06, -0.05, 0.24)] as [(CGFloat, CGFloat, CGFloat)] {
+            sticks.line(0, p(x, y), p(x + len, y + 0.05))
+        }
+        c.outline([sack, cuff, mound, bowl, bowlHeap], width: 0.03)
+        modeled(c, sack, burlap)
+        c.clip(sack) {
+            let weave = Marks(1)
+            for k in 0..<9 { weave.line(0, p(-0.42 + CGFloat(k) * 0.07, 0), p(-0.4 + CGFloat(k) * 0.07, 0.44)) }
+            weave.stroke(c, [burlap.shade(1.2)], alpha: 0.22, width: 0.012)
+        }
+        modeled(c, cuff, burlap.lit(0.4))
+        c.clip(cuff) { c.fill(ovalPath(p(-0.13, 0.46), 0.18, 0.035), red.shade(0.6)) }
+        modeled(c, mound, red, lit: 0.6)
+        c.clip(mound) {
+            let grain = Marks(2)
+            for _ in 0..<14 { grain.dab(Int(c.f(0, 1.99)), p(c.f(-0.3, 0.04), c.f(0.45, 0.6)), 0.012, 0.01) }
+            grain.fill(c, [red.lit(1.2), red.shade(1.2)], alpha: 0.6)
+        }
+        modeled(c, bowl, clay)
+        modeled(c, bowlHeap, gold, lit: 0.6)
+        c.layer(alpha: 0.45) { sticks.stroke(c, [.ink], width: 0.07) }
+        sticks.stroke(c, [bark], width: 0.042)
+        let curl = Marks(1)
+        for (x, y) in [(-0.22, -0.04), (-0.18, -0.07), (-0.06, -0.05)] as [(CGFloat, CGFloat)] { curl.line(0, p(x + 0.02, y + 0.01), p(x + 0.2, y + 0.04)) }
+        curl.stroke(c, [bark.lit(1.2)], alpha: 0.6, width: 0.012)
+    }
+
+    /// Frankincense smouldering in a clay burner on three short legs, smoke curling up, and a
+    /// little heap of the resin's amber tears.
+    fileprivate static func incense(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let clay = Tone(0.62, 0.38, 0.24), smoke = Tone(0.90, 0.88, 0.86), resin = Tone(0.84, 0.66, 0.38)
+        c.contactShadow(p(0.0, 0.02), width: 1.0, height: 0.16, alpha: 0.4)
+        let legs = Marks(1)
+        for x in [-0.2, -0.06, 0.1] as [CGFloat] { legs.line(0, p(x, 0.14), p(x + (x < -0.1 ? -0.02 : 0.02), 0.0)) }
+        let bowl = CGMutablePath()
+        bowl.move(to: p(-0.26, 0.34))
+        bowl.addQuadCurve(to: p(-0.05, 0.1), control: p(-0.25, 0.1))
+        bowl.addQuadCurve(to: p(0.16, 0.34), control: p(0.15, 0.1))
+        bowl.closeSubpath()
+        let rim = ovalPath(p(-0.05, 0.34), 0.21, 0.05)
+        let wisps = Marks(2)
+        let w0 = CGMutablePath(), w1 = CGMutablePath()
+        smoothOpen([p(-0.08, 0.36), p(-0.14, 0.5), p(-0.06, 0.64), p(-0.14, 0.78), p(-0.08, 0.88)], into: w0)
+        smoothOpen([p(0.0, 0.37), p(0.06, 0.5), p(0.0, 0.62), p(0.08, 0.74)], into: w1)
+        wisps.paths[0].addPath(w0)
+        wisps.paths[1].addPath(w1)
+        let tears = Marks(2)
+        for (x, y) in [(0.28, 0.02), (0.36, 0.03), (0.32, 0.08), (0.24, 0.07), (0.4, 0.08), (0.33, 0.13)] as [(CGFloat, CGFloat)] {
+            tears.dab(0, p(x, y), 0.034, 0.03)
+            tears.dab(1, p(x - 0.01, y + 0.01), 0.012, 0.01)
+        }
+        c.layer(alpha: 0.45) { legs.stroke(c, [.ink], width: 0.06) }
+        legs.stroke(c, [clay.shade(1.2)], width: 0.032)
+        c.outline([bowl, rim, tears.paths[0]], width: 0.03)
+        modeled(c, bowl, clay)
+        c.fill(rim, clay.lit(0.6))
+        c.fill(ovalPath(p(-0.05, 0.34), 0.17, 0.035), Tone(0.26, 0.16, 0.12))
+        c.fill(ovalPath(p(-0.06, 0.345), 0.1, 0.02), Tone(0.92, 0.56, 0.30), 0.85)
+        c.fill(ovalPath(p(-0.07, 0.35), 0.05, 0.01), Tone(0.98, 0.84, 0.56), 0.9)
+        tears.fill(c, [resin, resin.lit(1.3)])
+        wisps.stroke(c, [smoke, smoke], alphas: [0.28, 0.24], width: 0.1)
+        wisps.stroke(c, [smoke, smoke], alphas: [0.6, 0.5], width: 0.045)
+    }
+
+    /// An elephant (ivory), walking west with its tusks forward and its trunk hanging.
+    fileprivate static func elephant(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let hide = Tone(0.58, 0.55, 0.53), tusk = Tone(0.95, 0.91, 0.80)
+        c.contactShadow(p(0.0, 0), width: 1.05, height: 0.18, alpha: 0.45)
+        func leg(_ x: CGFloat, _ lean: CGFloat) -> CGPath {
+            polygon([p(x - 0.05, 0.36), p(x + 0.05, 0.36), p(x + 0.05 + lean, 0.0), p(x - 0.055 + lean, 0.0)])
+        }
+        let farLegs = [leg(-0.07, 0.01), leg(0.26, -0.01)], nearLegs = [leg(-0.17, -0.02), leg(0.16, 0.02)]
+        let body = c.blob(p(0.06, 0.44), 0.3, 0.2, lobes: 9, wobble: 0.04)
+        let head = c.blob(p(-0.24, 0.54), 0.13, 0.14, lobes: 8, wobble: 0.05)
+        let ear = c.blob(p(-0.13, 0.52), 0.1, 0.13, lobes: 7, wobble: 0.08)
+        let trunkSpine = curvePoints(p(-0.33, 0.5), p(-0.46, 0.32), p(-0.4, 0.06), 12)
+        let trunk = band(trunkSpine) { t in 0.05 - 0.024 * t }
+        let tuskPath = band(curvePoints(p(-0.32, 0.43), p(-0.42, 0.33), p(-0.5, 0.42), 8)) { t in 0.022 * (1 - t) }
+        let tail = Marks(1)
+        tail.curve(0, p(0.35, 0.48), p(0.39, 0.38), p(0.37, 0.26))
+        c.fadeBase(foot.y - 0.03, foot.y + 0.03) {
+            c.outline(farLegs + nearLegs + [body, head, ear, trunk, tuskPath], width: 0.03)
+            c.layer(alpha: 0.45) { tail.stroke(c, [.ink], width: 0.04) }
+            tail.stroke(c, [hide.shade(1.2)], width: 0.018)
+            for l in farLegs { modeled(c, l, hide.shade(0.6)) }
+            modeled(c, body, hide)
+            for l in nearLegs { modeled(c, l, hide, lit: 0.4) }
+            c.clip(body) {
+                let folds = Marks(1)
+                for k in 0..<4 { folds.curve(0, p(0.0 + CGFloat(k) * 0.08, 0.26), p(0.02 + CGFloat(k) * 0.08, 0.36), p(0.0 + CGFloat(k) * 0.08, 0.44)) }
+                folds.stroke(c, [hide.shade(1.3)], alpha: 0.25, width: 0.014)
+            }
+            modeled(c, trunk, hide.lit(0.1))
+            c.clip(trunk) {
+                let rings = Marks(1)
+                for k in stride(from: 3, to: 12, by: 2) {
+                    let a = trunkSpine[k]
+                    rings.line(0, CGPoint(x: a.x - 0.03, y: a.y + 0.004), CGPoint(x: a.x + 0.03, y: a.y - 0.004))
+                }
+                rings.stroke(c, [hide.shade(1.3)], alpha: 0.3, width: 0.012)
+            }
+            modeled(c, head, hide)
+            modeled(c, ear, hide.shade(0.3), lit: 0.5)
+            modeled(c, tuskPath, tusk, lit: 0.2, shade: 0.6)
+            c.fill(ovalPath(p(-0.28, 0.58), 0.014, 0.014), .ink)
+        }
+    }
+
+    /// Furs: a pelt laced into a frame of poles to dry, and a stack of finished furs.
+    fileprivate static func furs(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let pole = Tone(0.48, 0.34, 0.20), pelt = Tone(0.56, 0.38, 0.24)
+        c.contactShadow(p(0.0, 0.02), width: 1.1, height: 0.18, alpha: 0.42)
+        let poles = Marks(1)
+        poles.line(0, p(-0.42, 0.0), p(-0.36, 0.86))
+        poles.line(0, p(-0.02, 0.0), p(-0.06, 0.86))
+        poles.line(0, p(-0.44, 0.76), p(0.0, 0.8))
+        poles.line(0, p(-0.44, 0.14), p(0.0, 0.12))
+        let mid = p(-0.21, 0.46)
+        // A splayed skin: head at the top, fore and hind legs stretched out, the tail below.
+        let east: [(CGFloat, CGFloat)] = [(0.0, 0.29), (0.045, 0.26), (0.06, 0.18), (0.15, 0.2), (0.16, 0.13), (0.08, 0.09), (0.09, -0.06),
+                                          (0.16, -0.11), (0.14, -0.18), (0.06, -0.16), (0.025, -0.2)]
+        let west = east.reversed().dropLast().map { (-$0.0, $0.1) }
+        let hide = smoothClosed((east + [(0.0, -0.32)] + west).map { CGPoint(x: mid.x + $0.0, y: mid.y + $0.1) })
+        let lacing = Marks(1)
+        for (x, y) in [(0.15, 0.2), (0.16, 0.13), (0.16, -0.11), (0.14, -0.18), (0.09, 0.0)] as [(CGFloat, CGFloat)] {
+            lacing.line(0, CGPoint(x: mid.x + x, y: mid.y + y), CGPoint(x: foot.x - 0.03, y: mid.y + y + c.f(-0.02, 0.02)))
+            lacing.line(0, CGPoint(x: mid.x - x, y: mid.y + y), CGPoint(x: foot.x - 0.395, y: mid.y + y + c.f(-0.02, 0.02)))
+        }
+        lacing.line(0, CGPoint(x: mid.x, y: mid.y + 0.29), CGPoint(x: mid.x, y: foot.y + 0.79))
+        lacing.line(0, CGPoint(x: mid.x, y: mid.y - 0.3), CGPoint(x: mid.x, y: foot.y + 0.13))
+        c.layer(alpha: 0.45) { poles.stroke(c, [.ink], width: 0.065) }
+        poles.stroke(c, [pole], width: 0.035)
+        lacing.stroke(c, [Tone(0.78, 0.70, 0.56)], alpha: 0.7, width: 0.01)
+        c.outline([hide], width: 0.03)
+        modeled(c, hide, pelt)
+        c.clip(hide) {
+            c.fill(ovalPath(CGPoint(x: mid.x, y: mid.y + 0.02), 0.035, 0.26), pelt.shade(0.8), 0.55)
+            c.fill(ovalPath(CGPoint(x: mid.x, y: mid.y + 0.24), 0.04, 0.05), pelt.shade(1.0), 0.6)
+            let hair = Marks(2)
+            for _ in 0..<26 {
+                let a = CGPoint(x: mid.x + c.f(-0.12, 0.12), y: mid.y + c.f(-0.24, 0.24))
+                hair.line(Int(c.f(0, 1.99)), a, CGPoint(x: a.x + c.f(-0.01, 0.01), y: a.y - 0.03))
+            }
+            hair.stroke(c, [pelt.lit(1.1), pelt.shade(1.1)], alpha: 0.35, width: 0.012)
+        }
+        // The stack: three furs folded flat, darkest at the bottom.
+        for (k, (x, y, rx, tone)) in ([(0.24, 0.06, 0.2, Tone(0.38, 0.30, 0.22)), (0.22, 0.15, 0.18, Tone(0.74, 0.66, 0.54)),
+                                       (0.25, 0.23, 0.15, Tone(0.62, 0.36, 0.20))] as [(CGFloat, CGFloat, CGFloat, Tone)]).enumerated() {
+            let fur = c.blob(p(x, y), rx, 0.06, lobes: 8, wobble: 0.1)
+            c.outline([fur], width: 0.028)
+            modeled(c, fur, tone, lit: 0.6)
+            c.clip(fur) {
+                let hair = Marks(1)
+                for _ in 0..<8 {
+                    let a = p(x + c.f(-rx, rx), y + c.f(-0.03, 0.05))
+                    hair.line(0, a, CGPoint(x: a.x + 0.02, y: a.y - 0.02))
+                }
+                hair.stroke(c, [tone.lit(1.2)], alpha: 0.35, width: 0.012)
+            }
+            if k == 2 { c.fill(ovalPath(p(0.41, 0.2), 0.035, 0.022), Tone(0.94, 0.90, 0.82)) }
+        }
+    }
+
+    /// Salt: white heaps raked up on a pale, cracked pan.
+    fileprivate static func salt(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let crust = Tone(0.84, 0.83, 0.78), white = Tone(0.93, 0.92, 0.89)
+        let pan = c.blob(p(0, 0.08), 0.6, 0.15, lobes: 10, wobble: 0.06)
+        c.fill(pan, crust, 0.85)
+        c.clip(pan) {
+            let cracks = Marks(1)
+            for _ in 0..<10 {
+                let a = p(c.f(-0.55, 0.5), c.f(-0.05, 0.2))
+                let b = CGPoint(x: a.x + c.f(0.06, 0.14), y: a.y + c.f(-0.04, 0.04))
+                cracks.line(0, a, b)
+                cracks.line(0, b, CGPoint(x: b.x + c.f(-0.02, 0.04), y: b.y + c.f(0.03, 0.06)))
+            }
+            cracks.stroke(c, [Tone(0.58, 0.58, 0.64)], alpha: 0.35, width: 0.012)
+        }
+        for (dx, dy, w, h) in [(-0.27, 0.12, 0.17, 0.3), (0.22, 0.12, 0.16, 0.27), (-0.02, 0.02, 0.22, 0.4)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+            let heap = CGMutablePath()
+            heap.move(to: p(dx - w, dy))
+            heap.addQuadCurve(to: p(dx, dy + h), control: p(dx - w * 0.45, dy + h * 0.92))
+            heap.addQuadCurve(to: p(dx + w, dy), control: p(dx + w * 0.45, dy + h * 0.92))
+            heap.addQuadCurve(to: p(dx - w, dy), control: p(dx, dy - 0.05))
+            heap.closeSubpath()
+            c.contactShadow(p(dx, dy), width: w * 2.6, height: 0.1, alpha: 0.36)
+            c.outline([heap], width: 0.026, alpha: 0.4)
+            modeled(c, heap, white, lit: 0.2, shade: 0.9)
+            c.clip(heap) {
+                let grains = Marks(1)
+                for _ in 0..<10 { grains.dab(0, p(dx + c.f(-w, w) * 0.7, dy + c.f(0.02, h * 0.8)), 0.01, 0.008) }
+                grains.fill(c, [white.shade(0.8)], alpha: 0.4)
+            }
+        }
+    }
+
+    /// An oyster lying open in the shallows, its pearl on the nacre.
+    fileprivate static func oyster(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        ripples(c, at: p(0, 0.06), width: 0.9)
+        let shell = Tone(0.46, 0.42, 0.40), nacre = Tone(0.84, 0.85, 0.88), pearl = Tone(0.94, 0.92, 0.87)
+        var lidRim: [CGPoint] = []
+        for k in 0..<11 {
+            let t = 2 * CGFloat.pi * CGFloat(k) / 11, w = 1 + (k % 2 == 0 ? 0.06 : -0.04)
+            let x = cos(t) * 0.27 * w, y = sin(t) * 0.17 * w
+            lidRim.append(p(0.05 + x * 0.97 + y * 0.26, 0.4 + y * 0.97 - x * 0.26))
+        }
+        let lid = smoothClosed(lidRim)
+        let lidInside = c.blob(p(0.05, 0.4), 0.21, 0.11, lobes: 8, wobble: 0.05)
+        var cupRim: [CGPoint] = []
+        for k in 0..<12 {
+            let t = 2 * CGFloat.pi * CGFloat(k) / 12, w = 1 + (k % 2 == 0 ? 0.05 : -0.04)
+            cupRim.append(p(cos(t) * 0.32 * w, 0.14 + sin(t) * 0.12 * w))
+        }
+        let cup = smoothClosed(cupRim)
+        let cupInside = ovalPath(p(0.01, 0.17), 0.25, 0.07)
+        let orb = ovalPath(p(-0.01, 0.24), 0.075, 0.075)
+        c.outline([lid, cup, orb], width: 0.03)
+        modeled(c, lid, shell)
+        c.linear(lidInside, [(nacre.lit(0.4), 1), (Tone(0.82, 0.80, 0.88), 1), (Tone(0.78, 0.84, 0.86), 1), (nacre.shade(0.6), 1)],
+                 from: p(-0.12, 0.52), to: p(0.22, 0.28))
+        modeled(c, cup, shell, lit: 0.5)
+        c.clip(cup) {
+            let ridges = Marks(1)
+            for k in 0..<6 { ridges.curve(0, p(-0.28 + CGFloat(k) * 0.1, 0.06), p(-0.26 + CGFloat(k) * 0.1, 0.03), p(-0.22 + CGFloat(k) * 0.1, 0.04)) }
+            ridges.stroke(c, [shell.lit(1)], alpha: 0.3, width: 0.014)
+        }
+        c.linear(cupInside, [(nacre.lit(0.4), 1), (Tone(0.80, 0.82, 0.88), 1), (nacre.shade(0.5), 1)], from: p(-0.2, 0.22), to: p(0.22, 0.12))
+        c.radial(orb, at: p(-0.035, 0.265), radius: 0.11, [(pearl.lit(0.5), 1), (pearl, 1), (pearl.shade(0.7), 1)])
+        c.fill(ovalPath(p(-0.035, 0.27), 0.018, 0.016), Tone(0.96, 0.95, 0.92))
+    }
+
+    // MARK: Strategic resources
+
+    /// Horses: a chestnut and a grey behind it, standing alert, heads up.
+    fileprivate static func horses(_ c: Canvas) {
+        c.contactShadow(c.foot, width: 1.15, height: 0.18, alpha: 0.42)
+        horse(c, at: CGPoint(x: c.foot.x + 0.26, y: c.foot.y + 0.08), scale: 0.8, coat: Tone(0.80, 0.77, 0.72), mane: Tone(0.42, 0.40, 0.40))
+        horse(c, at: CGPoint(x: c.foot.x - 0.06, y: c.foot.y), scale: 1.0, coat: Tone(0.60, 0.34, 0.18), mane: Tone(0.24, 0.15, 0.11))
+    }
+
+    /// One horse facing west, its head raised.
+    fileprivate static func horse(_ c: Canvas, at f: CGPoint, scale k: CGFloat, coat: Tone, mane: Tone) {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: f.x + x * k, y: f.y + y * k) }
+        let legs = Marks(1)
+        for (x, lean) in [(-0.17, -0.04), (-0.1, 0.0), (0.13, 0.0), (0.2, 0.04)] as [(CGFloat, CGFloat)] {
+            legs.curve(0, p(x, 0.32), p(x + lean, 0.16), p(x + lean * 0.4, 0.02))
+        }
+        let hooves = Marks(1)
+        for (x, lean) in [(-0.17, -0.04), (-0.1, 0.0), (0.13, 0.0), (0.2, 0.04)] as [(CGFloat, CGFloat)] {
+            hooves.line(0, p(x + lean * 0.4, 0.05), p(x + lean * 0.4, 0.015))
+        }
+        let body = CGPath(roundedRect: CGRect(x: f.x - 0.24 * k, y: f.y + 0.28 * k, width: 0.5 * k, height: 0.22 * k),
+                          cornerWidth: 0.1 * k, cornerHeight: 0.1 * k, transform: nil)
+        let neck = polygon([p(-0.2, 0.44), p(-0.32, 0.68), p(-0.22, 0.74), p(-0.06, 0.48)])
+        let head = band(curvePoints(p(-0.27, 0.74), p(-0.34, 0.7), p(-0.42, 0.6), 8)) { t in (0.055 - 0.018 * t) * k }
+        let ear = polygon([p(-0.25, 0.76), p(-0.22, 0.84), p(-0.2, 0.75)])
+        let hair = Marks(2)
+        hair.curve(0, p(-0.22, 0.76), p(-0.18, 0.62), p(-0.08, 0.5))
+        hair.curve(1, p(0.25, 0.46), p(0.33, 0.36), p(0.29, 0.2))
+        c.fadeBase(f.y - 0.03, f.y + 0.03) {
+            c.layer(alpha: 0.45) {
+                legs.stroke(c, [.ink], width: 0.08 * k)
+                hair.stroke(c, [.ink, .ink], width: 0.075 * k)
+                for path in [body, neck, head, ear] { c.ctx.addPath(path) }
+                c.ctx.setStrokeColor(Tone.ink.cg())
+                c.ctx.setLineWidth(0.06)
+                c.ctx.strokePath()
+            }
+            legs.stroke(c, [coat.shade(0.5)], width: 0.045 * k)
+            hooves.stroke(c, [Tone(0.2, 0.16, 0.14)], width: 0.05 * k)
+            modeled(c, neck, coat.shade(0.1))
+            modeled(c, body, coat)
+            c.fill(ear, coat.shade(0.3))
+            modeled(c, head, coat)
+            hair.stroke(c, [mane, mane], width: 0.045 * k)
+            c.fill(ovalPath(p(-0.29, 0.7), 0.012, 0.012), .ink)
+        }
+    }
+
+    /// Iron: dark ore boulders streaked with rust, glinting where the light catches the metal.
+    fileprivate static func iron(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let ore = Tone(0.42, 0.38, 0.38), rust = Tone(0.62, 0.32, 0.18)
+        c.contactShadow(p(0, 0.02), width: 1.15, height: 0.2, alpha: 0.42)
+        for (x, y, rx, ry) in [(-0.22, 0.06, 0.22, 0.4), (0.18, 0.06, 0.24, 0.5), (-0.02, 0.0, 0.2, 0.28)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+            let rock = lump(c, p(x, y), rx, ry)
+            c.outline([rock.path], width: 0.03)
+            paintLump(c, rock, ore)
+            c.clip(rock.path) {
+                // Rust bleeding down the faces in soft smears, and patches of it.
+                let smears = Marks(1), patches = Marks(1)
+                for _ in 0..<4 {
+                    let a = p(x + c.f(-rx, rx) * 0.75, y + ry * c.f(0.3, 0.8))
+                    smears.line(0, a, CGPoint(x: a.x + c.f(-0.015, 0.015), y: a.y - c.f(0.08, 0.16)))
+                }
+                for _ in 0..<3 {
+                    patches.paths[0].addPath(c.blob(p(x + c.f(-rx, rx) * 0.7, y + ry * c.f(0.15, 0.6)), c.f(0.04, 0.07), c.f(0.03, 0.05), lobes: 6, wobble: 0.25))
+                }
+                smears.stroke(c, [rust], alpha: 0.4, width: 0.04)
+                patches.fill(c, [rust], alpha: 0.5)
+                let glints = Marks(1)
+                for _ in 0..<3 {
+                    let a = p(x + c.f(-rx * 0.6, rx * 0.2), y + ry * c.f(0.55, 0.85))
+                    glints.line(0, a, CGPoint(x: a.x + 0.04, y: a.y + 0.012))
+                }
+                glints.stroke(c, [Tone(0.86, 0.84, 0.80)], alpha: 0.8, width: 0.016)
+            }
+        }
+        let nuggets = Marks(2)
+        for (x, y) in [(0.3, -0.04), (0.38, -0.02), (0.34, 0.02), (-0.36, -0.04)] as [(CGFloat, CGFloat)] {
+            nuggets.dab(0, p(x, y), 0.035, 0.026)
+            nuggets.dab(1, p(x - 0.01, y + 0.01), 0.012, 0.008)
+        }
+        c.outline([nuggets.paths[0]], width: 0.024)
+        nuggets.fill(c, [rust.shade(0.6), rust.lit(1)])
+    }
+
+    /// Niter: a dark rock crusted with clusters of pale needle crystals.
+    fileprivate static func niter(_ c: Canvas) {
+        let foot = c.foot
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: foot.x + x, y: foot.y + y) }
+        let rock = Tone(0.46, 0.42, 0.40), crystal = Tone(0.93, 0.92, 0.84)
+        c.contactShadow(p(0, 0.02), width: 1.15, height: 0.2, alpha: 0.42)
+        let base = lump(c, p(0.0, 0.04), 0.44, 0.38)
+        c.outline([base.path], width: 0.03)
+        paintLump(c, base, rock)
+        c.clip(base.path) {
+            let bloom = Marks(1)
+            for _ in 0..<16 { bloom.dab(0, p(c.f(-0.36, 0.34), c.f(0.06, 0.3)), c.f(0.02, 0.04), c.f(0.012, 0.02)) }
+            bloom.fill(c, [crystal], alpha: 0.4)
+        }
+        // Each cluster: thin prisms fanning from one root, lit on their west faces.
+        for (x, y, size, spread) in [(-0.2, 0.3, 0.26, 0.9), (0.1, 0.34, 0.32, 1.0), (0.3, 0.16, 0.22, 0.8), (-0.06, 0.12, 0.18, 0.8)]
+            as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+            let root = p(x, y)
+            var shards: [(CGPath, CGPath)] = []
+            for k in 0..<5 {
+                let a = CGFloat.pi / 2 + (CGFloat(k) / 4 - 0.5) * spread + c.f(-0.1, 0.1)
+                let len = size * c.f(0.6, 1.0), w = 0.03
+                let d = CGPoint(x: cos(a), y: sin(a)), n = CGPoint(x: -d.y, y: d.x)
+                func at(_ t: CGFloat, _ s: CGFloat) -> CGPoint { CGPoint(x: root.x + d.x * len * t + n.x * w * s, y: root.y + d.y * len * t + n.y * w * s) }
+                let whole = polygon([at(0, -1), at(0.78, -1), at(1, 0), at(0.78, 1), at(0, 1)])
+                let lit = polygon([at(0, 0), at(0.78, 0), at(1, 0), at(0.78, 1), at(0, 1)])
+                shards.append((whole, lit))
+            }
+            c.outline(shards.map(\.0), width: 0.024)
+            for (whole, lit) in shards {
+                c.fill(whole, crystal.shade(0.7))
+                c.fill(lit, crystal.lit(0.3))
+            }
+        }
+    }
+}
+
+// MARK: - M2 improvements (placeholder art)
+
+extension DecorSprite {
     /// An M2 improvement's prop, standing behind the tile centre.
     fileprivate static func improvementProp(_ c: Canvas, _ kind: Improvement) {
         let foot = c.foot, ink = Tone(0.2, 0.15, 0.12)

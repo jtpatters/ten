@@ -189,7 +189,8 @@ S is the HSV saturation of the median colour, L* is CIELAB lightness and ΔE is 
   at M3a 3a.1, decor 1424, units 2112, settlements 448, and 54.8 MB on the Large map; with
   the buildings and quarters (§11), settlements 816 and 58.9 MB; with castles, star forts
   and Forts, settlements 1232 and 63.3 MB; with the era kits, settlements 1552 and 67.0 MB; with each era's granary and well and the
-  Fort's magazine, settlements 1568 and 67.0 MB. Data
+  Fort's magazine, settlements 1568 and 67.0 MB; with the resources' art in 128-pixel cells,
+  decor 1488 and 67.2 MB. Data
   cells hold two types each where they can (red and green, blue and alpha). M2's nine land
   units and the Trader mirror their west-facing body to face east: placeholder art from the
   48 MB budget, so their sun is on the wrong side facing east, the one exception to the
@@ -597,6 +598,18 @@ already fetch.
   and goats on tundra; each animal is painted facing both ways and never mirrored.
 - **Mines** (decorations): an adit's dark mouth in a timber frame, cut low into the lit face
   of the hill's frontmost mound, with one or two spoil heaps in front of it.
+- **Resources** (M2 §3.1, decorations, `DecorSprite.resource`): the thing itself, painted
+  small on the tile's south-west, 0.6 s tall, its foot 0.34 s west and 0.36 s south of the
+  centre, so a unit at the centre and an improvement's prop behind it stay clear: wheat
+  sheaves in a stook, a flooded rice paddy, cattle, sheep, a stag, a pale outcrop with cut
+  blocks, a trout leaping, a banana plant, grapevines on stakes, a mulberry bush with silk
+  cocoons and a basket of them, a spice sack and bowl, an incense burner smoking, an
+  elephant, a pelt in a drying frame with a stack of furs, salt heaps on a cracked pan, an
+  open oyster with its pearl, two horses, rust-streaked iron ore and a rock crusted with niter
+  crystals. They stand on land on a contact shadow and on water in ripples, animals face west
+  and nothing is mirrored, and each shows only while the viewer knows the resource
+  (`DecorFlags.resource`, `TileBits.resourceKnown`). The gallery's `ResourceArt` paints
+  them on a sheet and on their sites.
 - **Roads** (M2 §3.3, `MapRenderer+Roads.swift`, `overlayRoad`): hand-painted packed earth on
   the ground, under the units' bases and the decorations (plants and relief stand on it). Each
   road tile is painted from which of its edges it shares with another explored road tile, and

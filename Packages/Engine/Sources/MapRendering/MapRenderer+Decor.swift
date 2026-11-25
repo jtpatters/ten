@@ -29,7 +29,7 @@ extension MapRenderer {
 /// bit 12 marks a cast shadow, bit 13 a tree that grows a little as the secondary trees around
 /// it fade out at strategic zoom, so woods keep their mass instead of turning to speckle, bit
 /// 14 relief, bits 15-18 the improvement an instance needs, bit 19 open-land clutter that
-/// clears from improved tiles, bit 20 a resource icon, shown only while the viewer knows the
+/// clears from improved tiles, bit 20 a resource's art, shown only while the viewer knows the
 /// tile's resource, bit 21 a decoration a road has cleared. (The flags travel as a Float: exact
 /// up to bit 23.)
 enum DecorFlags {
@@ -49,7 +49,7 @@ enum DecorFlags {
     static func needs(_ improvement: Improvement) -> UInt32 { UInt32(improvement.rawValue) &<< 15 }
     /// Open-land scatter and landmarks: hidden on farms and mines, thinned on pastures.
     static let clears: UInt32 = 1 << 19
-    /// A resource icon: shown only while the viewer knows the tile's resource (the App's
+    /// A resource's art: shown only while the viewer knows the tile's resource (the App's
     /// `setResources`, `TileBits.resourceKnown`).
     static let resource: UInt32 = 1 << 20
     /// Cleared by a road running through its foot (`MapRenderer+Roads.swift`); set and unset in
@@ -1447,7 +1447,7 @@ struct DecorPlacer {
         }
     }
 
-    /// A resource's icon on the tile's south-west (units stand at the centre, a Builder's job
+    /// A resource's art on the tile's south-west (units stand at the centre, a Builder's job
     /// badge on the south corner), and the M2 improvement that could stand on the tile behind its
     /// centre (M2 §3.1, §4.1). Placed from the map on every such tile: the shader shows the icon
     /// only while the viewer knows the resource and the prop only while the tile has it, so
@@ -1455,7 +1455,7 @@ struct DecorPlacer {
     private mutating func placeResourceArt(_ i: Int, _ tile: Tile) {
         let c = center(i), h = { (k: Int) in Self.hash(i, k, 0x7273) }
         if let resource = tile.resource {
-            add(.resourceIcon(resource), at: c + SIMD2(-0.44, -0.3) * s, height: s * 0.36, tile: i, random: h(0),
+            add(.resource(resource), at: c + SIMD2(-0.34, -0.36) * s, height: s * 0.6, tile: i, random: h(0),
                 extra: DecorFlags.resource)
         }
         guard let kind = Self.propImprovement(on: tile) else { return }
