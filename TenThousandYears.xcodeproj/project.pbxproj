@@ -19,6 +19,7 @@
 		2CBA9C910B2900923B705411 /* MapRendering in Frameworks */ = {isa = PBXBuildFile; productRef = C11B4A7587959410209DE564 /* MapRendering */; };
 		2EC4F11A81B3FAE9C89A4218 /* StartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17D439C26CCBFA79D489511 /* StartView.swift */; };
 		369E3CC35C0DF61C93A55C9D /* HUDPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D7A0B199809BD0D95F68C5 /* HUDPanels.swift */; };
+		389C5A71F47A49C925D3C15E /* GameSession+Cursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20F810A9E0A5DD6E0A7F0D44 /* GameSession+Cursor.swift */; };
 		39C12CBEB987089C2D18C858 /* MapAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82193FD515AACC1013D7F07 /* MapAdapter.swift */; };
 		3DEB7595EF37DE252C9249B5 /* GameSession+Automate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03D77A6A10F81CE0676151E0 /* GameSession+Automate.swift */; };
 		3EE504D386AB04F0C4DF2457 /* UnitCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41D24CA03B1EEDE4321A740B /* UnitCard.swift */; };
@@ -60,6 +61,7 @@
 		1D28210964683409B2EA0DDE /* DebugLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLog.swift; sourceTree = "<group>"; };
 		1F5DC2290BF118CADC9991C7 /* Engine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Engine; path = Packages/Engine; sourceTree = SOURCE_ROOT; };
 		209C7EAC10CA787976DC9CB7 /* ActionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionBar.swift; sourceTree = "<group>"; };
+		20F810A9E0A5DD6E0A7F0D44 /* GameSession+Cursor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameSession+Cursor.swift"; sourceTree = "<group>"; };
 		2214EED9C46B8246AF47717D /* GameSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSession.swift; sourceTree = "<group>"; };
 		2E8C102B177419B00B3C82C1 /* Automation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Automation.swift; sourceTree = "<group>"; };
 		33EC5DD5738D10C4C45B3DD1 /* GameSession+Attention.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GameSession+Attention.swift"; sourceTree = "<group>"; };
@@ -149,6 +151,7 @@
 				33EC5DD5738D10C4C45B3DD1 /* GameSession+Attention.swift */,
 				03D77A6A10F81CE0676151E0 /* GameSession+Automate.swift */,
 				A6C883D7DD7E6BA90B65908D /* GameSession+City.swift */,
+				20F810A9E0A5DD6E0A7F0D44 /* GameSession+Cursor.swift */,
 				5EB6575C95D9B75F5D527A56 /* GameSession+Explore.swift */,
 				AD34B273FF5B1255E42ED047 /* GameSession+Saves.swift */,
 				A0370CBE839AAFDF6669C389 /* GameSession+Taps.swift */,
@@ -302,6 +305,7 @@
 				FE8F47C311088513AF0435D4 /* GameSession+Attention.swift in Sources */,
 				3DEB7595EF37DE252C9249B5 /* GameSession+Automate.swift in Sources */,
 				9ACA91642FB0AD462A90B581 /* GameSession+City.swift in Sources */,
+				389C5A71F47A49C925D3C15E /* GameSession+Cursor.swift in Sources */,
 				21FF9A7168994BA71A9E98DC /* GameSession+Explore.swift in Sources */,
 				24054EE79EE8CE43EA963D66 /* GameSession+Saves.swift in Sources */,
 				58DB702990F2F7A178DFBE80 /* GameSession+Taps.swift in Sources */,

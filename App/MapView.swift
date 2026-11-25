@@ -21,15 +21,28 @@ struct MapView: UIViewRepresentable {
         let c = context.coordinator
         let pan = UIPanGestureRecognizer(target: c, action: #selector(Coordinator.handlePan(_:)))
         pan.maximumNumberOfTouches = 2
-        pan.allowedScrollTypesMask = .all // trackpad two-finger scroll pans
+        pan.allowedScrollTypesMask = .continuous // trackpad two-finger scroll pans
         pan.delegate = c
+        // A mouse wheel's scroll (discrete) zooms; with no touches allowed this only sees scrolls.
+        let wheel = UIPanGestureRecognizer(target: c, action: #selector(Coordinator.handleWheel(_:)))
+        wheel.allowedScrollTypesMask = .discrete
+        wheel.maximumNumberOfTouches = 0
         let pinch = UIPinchGestureRecognizer(target: c, action: #selector(Coordinator.handlePinch(_:)))
         pinch.delegate = c
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.handleTap(_:)))
         let longPress = UILongPressGestureRecognizer(target: c, action: #selector(Coordinator.handleLongPress(_:)))
         longPress.minimumPressDuration = 0.45
         tap.require(toFail: longPress)
-        for g in [pan, pinch, tap, longPress] as [UIGestureRecognizer] { view.addGestureRecognizer(g) }
+        // On a Mac, a right-click (or Control-click) inspects, as a long-press does.
+        let secondaryClick = UITapGestureRecognizer(target: c, action: #selector(Coordinator.handleSecondaryClick(_:)))
+        secondaryClick.buttonMaskRequired = .secondary
+        for g in [pan, wheel, pinch, tap, longPress, secondaryClick] as [UIGestureRecognizer] { view.addGestureRecognizer(g) }
+        // An iPad app on a Mac gets a real right-click (a mouse's button, a trackpad's
+        // two-finger click) as a context-menu request, not as a secondary-button tap. On an
+        // iPad this interaction would also answer a long-press, so it is only added on a Mac.
+        if ProcessInfo.processInfo.isiOSAppOnMac {
+            view.addInteraction(UIContextMenuInteraction(delegate: c))
+        }
         view.accessibilityLabel = "Map"
         return container
     }
@@ -74,7 +87,7 @@ struct MapView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
         var session: GameSession
 
         init(session: GameSession) {
@@ -100,10 +113,38 @@ struct MapView: UIViewRepresentable {
             session.tapMap(at: g.location(in: g.view))
         }
 
+        @objc func handleWheel(_ g: UIPanGestureRecognizer) {
+            session.noteMapTouched()
+            let t = g.translation(in: g.view)
+            // Scrolling up (content moving down) zooms in, about 10% a wheel notch.
+            session.renderer.zoom(by: exp(t.y * 0.01), aroundViewPoint: g.location(in: g.view))
+            g.setTranslation(.zero, in: g.view)
+        }
+
         @objc func handleLongPress(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began else { return }
+            inspect(at: g.location(in: g.view))
+        }
+
+        @objc func handleSecondaryClick(_ g: UITapGestureRecognizer) {
+            inspect(at: g.location(in: g.view))
+        }
+
+        /// Shows no menu: the right-click inspects what is under the pointer instead.
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+            inspect(at: location)
+            return nil
+        }
+
+        /// When the last inspection came, so one click that reaches both the secondary-click
+        /// tap and the context-menu interaction (a Control-click may) inspects once.
+        private var lastInspect: ContinuousClock.Instant?
+
+        private func inspect(at point: CGPoint) {
+            let now = ContinuousClock.now
+            if let last = lastInspect, now - last < .milliseconds(300) { return }
+            lastInspect = now
             session.notices.acknowledge()
-            let point = g.location(in: g.view)
             if let city = session.overlay.bannerCity(at: point), let hex = session.cityHex(city) {
                 session.inspect(hex)
                 return

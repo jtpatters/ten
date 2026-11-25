@@ -49,7 +49,10 @@ final class GameSession {
     }
 
     private(set) var selection: Selection? {
-        didSet { updateFocus() }
+        didSet {
+            if selection != oldValue { keyCursor = nil }
+            updateFocus()
+        }
     }
     /// The route previewed for the selected unit (tap its end again to move).
     private(set) var pendingPath: Path? {
@@ -59,6 +62,16 @@ final class GameSession {
     private(set) var pendingAttack: AttackPlan? {
         didSet { updateFocus() }
     }
+    /// The keyboard's target cursor (`GameSession+Cursor.swift`): the tile the selected unit
+    /// would go to or strike, previewed as a tap there would be. Nil: no cursor out.
+    var keyCursor: HexCoord? {
+        didSet { if keyCursor != oldValue { overlay.cursorHex = keyCursor } }
+    }
+    /// The last arrow pressed, when, and the cursor's tile before it (to make a chord of the
+    /// next one).
+    @ObservationIgnored var lastArrow: (key: ArrowKey, time: ContinuousClock.Instant, from: HexCoord, combined: Bool)?
+    /// When Return last sent a unit (a second Return this soon does not end the turn).
+    @ObservationIgnored var lastKeyConfirm: ContinuousClock.Instant?
     /// A tile whose card is open: an info card (a tap on something foreign) or the tile sheet
     /// (long-press), as `inspectMode` says.
     private(set) var inspectedHex: HexCoord? {
@@ -667,6 +680,7 @@ final class GameSession {
     /// a tap on plain ground while a card about a tile is open only closes the card.
     func handleTap(_ hit: MapHit) {
         noteMapTouched()
+        keyCursor = nil
         let raw: HexCoord
         var tappedCity: CityID?
         var onGround = false
@@ -903,6 +917,13 @@ final class GameSession {
     /// The map was panned, zoomed or tapped (playback leaves the camera alone for 2 s).
     func noteMapTouched() {
         lastMapTouch = ContinuousClock.now
+    }
+
+    /// Zooms around the map's middle (the = and - keys).
+    func zoomMap(by factor: CGFloat) {
+        noteMapTouched()
+        let size = renderer.camera.viewSize
+        renderer.zoom(by: factor, aroundViewPoint: CGPoint(x: CGFloat(size.x) / 2, y: CGFloat(size.y) / 2))
     }
 
     /// What the HUD panels cover, so the camera centres in the open part of the map.
@@ -1224,10 +1245,13 @@ final class GameSession {
         case research, civics, government, diplomacy, notices, minors, war
     }
 
-    /// Esc: closes the combat preview, else leaves bombard target mode, else drops the
+    /// Esc: puts the keyboard cursor away, else closes the combat preview, else leaves bombard target mode, else drops the
     /// previewed route, else closes the open tile card, else the attention card, else deselects.
     func escape() {
-        if pendingAttack != nil {
+        if keyCursor != nil {
+            keyCursor = nil
+            clearPreviews()
+        } else if pendingAttack != nil {
             cancelAttack()
         } else if bombardTargeting != nil {
             endBombard()

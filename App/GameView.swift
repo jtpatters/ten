@@ -564,11 +564,13 @@ struct GameView: View {
 
     // MARK: Keyboard (M1 §16)
 
-    /// Space Next (on the button), Return End Turn (asking once per game with items pending),
-    /// F Fortify, S Sleep, K Skip, B Found City, Esc deselect (or close the open card first).
+    /// Space Next (on the button), Return sends the unit to the cursor or a previewed route or
+    /// strike, else End Turn (asking once per game with items pending), F Fortify, S Sleep,
+    /// K Skip, B Found City, = and - zoom, the arrows move the target cursor (or pan the map),
+    /// Esc or Delete put it away, Esc deselects (or closes the open card first).
     private var keyboardCommands: some View {
         Group {
-            Button("End Turn") { session.requestEndTurn() }
+            Button("End Turn") { session.returnKey() }
                 .keyboardShortcut(.return, modifiers: [])
             Button("Deselect") { session.escape() }
                 .keyboardShortcut(.escape, modifiers: [])
@@ -580,6 +582,24 @@ struct GameView: View {
                 .keyboardShortcut("k", modifiers: [])
             Button("Found City") { unitAction(.foundCity) }
                 .keyboardShortcut("b", modifiers: [])
+            Button("Zoom In") { session.zoomMap(by: 1.25) }
+                .keyboardShortcut("=", modifiers: [])
+            Button("Zoom Out") { session.zoomMap(by: 0.8) }
+                .keyboardShortcut("-", modifiers: [])
+            // The keyboard cursor (`GameSession+Cursor.swift`), or panning with nothing to
+            // move; off while a sheet covers the map, so its lists keep the arrows.
+            Group {
+                ForEach([(KeyEquivalent.upArrow, GameSession.ArrowKey.up), (.downArrow, .down), (.leftArrow, .left), (.rightArrow, .right)],
+                        id: \.1) { key, arrow in
+                    Button("Cursor \(String(describing: arrow))") { session.arrow(arrow, fast: false) }
+                        .keyboardShortcut(key, modifiers: [])
+                    Button("Cursor \(String(describing: arrow)) far") { session.arrow(arrow, fast: true) }
+                        .keyboardShortcut(key, modifiers: .shift)
+                }
+                Button("Put the Cursor Away") { session.escape() }
+                    .keyboardShortcut(.delete, modifiers: [])
+            }
+            .disabled(wantedSheet != nil)
         }
         .frame(width: 0, height: 0)
         .opacity(0)

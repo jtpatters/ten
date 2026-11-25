@@ -48,6 +48,19 @@ final class MapOverlay: UIView {
         didSet { if focusHexes != oldValue { renderer?.wake() } }
     }
 
+    /// The keyboard's target cursor (`GameSession.keyCursor`): an outlined hex on its tile.
+    var cursorHex: HexCoord? {
+        didSet {
+            guard cursorHex != oldValue else { return }
+            cursorLayer.isHidden = cursorHex == nil
+            cursorShade.isHidden = cursorHex == nil
+            renderer?.wake()
+        }
+    }
+    /// The cursor: a gilt hex outline over a soft dark one, so it reads on any ground.
+    private let cursorLayer = CAShapeLayer()
+    private let cursorShade = CAShapeLayer()
+
     /// Banners shown in the last frame.
     private(set) var shownBanners = 0
     /// Time spent placing layers per frame (ms, smoothed): the developer readout.
@@ -167,6 +180,14 @@ final class MapOverlay: UIView {
         routeLayer.lineCap = .round
         routeLayer.lineJoin = .round
         layer.addSublayer(routeLayer)
+        for (shape, color, width) in [(cursorShade, UIColor.black.withAlphaComponent(0.45), CGFloat(5)), (cursorLayer, HUD.UI.gilt, CGFloat(2.5))] {
+            shape.fillColor = nil
+            shape.strokeColor = color.cgColor
+            shape.lineWidth = width
+            shape.lineJoin = .round
+            shape.isHidden = true
+            layer.addSublayer(shape)
+        }
         layer.addSublayer(markLayer)
         layer.addSublayer(bannerLayer)
         layer.addSublayer(floaterLayer)
@@ -289,6 +310,7 @@ final class MapOverlay: UIView {
         CATransaction.setDisableActions(true)
         placeMarks(renderer, screen: screen, snap: snap)
         placeRoutes(renderer)
+        placeCursor(renderer)
         var placed: [CGRect] = []
         var renders = 0
         let focus = focusRects(renderer)
@@ -344,7 +366,7 @@ final class MapOverlay: UIView {
         placeFloaters(renderer, snap: snap)
         CATransaction.commit()
 
-        renderer.presentsWithTransaction = !hits.isEmpty || !floaters.isEmpty || !tradeRoutes.isEmpty || !marks.isEmpty
+        renderer.presentsWithTransaction = !hits.isEmpty || !floaters.isEmpty || !tradeRoutes.isEmpty || !marks.isEmpty || cursorHex != nil
         // Banner art left for later frames (`rendersPerFrame`): the map must not rest before it.
         if renders >= Self.rendersPerFrame { renderer.wake() }
         layoutMilliseconds = layoutMilliseconds * 0.9 + (CACurrentMediaTime() - start) * 100
@@ -649,6 +671,29 @@ final class MapOverlay: UIView {
             }
         }
         routeLayer.path = path
+    }
+
+    /// Outlines the cursor's tile: each corner is where three tiles meet, so it lies between
+    /// the screen points of the tile and two neighbours (close enough under the tilted camera).
+    private func placeCursor(_ renderer: MapRenderer) {
+        guard let hex = cursorHex else { return }
+        let ring: [HexDirection] = [.east, .northEast, .northWest, .west, .southWest, .southEast]
+        let points = renderer.screenPoints(of: [hex] + ring.map { hex.neighbor($0) }, lift: 0)
+        guard let c = points[0] else {
+            cursorLayer.path = nil
+            cursorShade.path = nil
+            return
+        }
+        let path = CGMutablePath()
+        for k in 0..<6 {
+            let a = points[1 + k] ?? c, b = points[1 + (k + 1) % 6] ?? c
+            // Pulled in a little, so the ring sits inside the tile's edge.
+            let corner = CGPoint(x: c.x + ((c.x + a.x + b.x) / 3 - c.x) * 0.9, y: c.y + ((c.y + a.y + b.y) / 3 - c.y) * 0.9)
+            if k == 0 { path.move(to: corner) } else { path.addLine(to: corner) }
+        }
+        path.closeSubpath()
+        cursorLayer.path = path
+        cursorShade.path = path
     }
 
     private func placeMarks(_ renderer: MapRenderer, screen: CGRect, snap: (CGFloat) -> CGFloat) {
